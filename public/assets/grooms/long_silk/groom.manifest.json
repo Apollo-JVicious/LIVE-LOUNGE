@@ -1,0 +1,352 @@
+{
+  "name": "long_silk",
+  "curvesObject": "Hair_LongSilk",
+  "blenderVersion": "4.2.9 LTS",
+  "format": "hairbin-v1",
+  "numGuides": 416,
+  "numStrands": 24576,
+  "segmentsPerStrand": 24,
+  "partX": 0.018,
+  "hairbinFile": "groom.hairbin",
+  "hairbinBytes": 10190112,
+  "bounds": {
+    "min": [
+      -0.2276013195514679,
+      -0.2994135618209839,
+      -0.14640779793262482
+    ],
+    "max": [
+      0.2140769362449646,
+      0.23319947719573975,
+      0.07576826959848404
+    ]
+  },
+  "colliders": {
+    "ellipsoids": [
+      {
+        "name": "cranium",
+        "center": [
+          0.0,
+          0.126,
+          -0.014
+        ],
+        "radii": [
+          0.079,
+          0.102,
+          0.096
+        ]
+      },
+      {
+        "name": "upper_face",
+        "center": [
+          0.0,
+          0.08,
+          0.022
+        ],
+        "radii": [
+          0.068,
+          0.07,
+          0.069
+        ]
+      },
+      {
+        "name": "jaw_chin",
+        "center": [
+          0.0,
+          0.028,
+          0.042
+        ],
+        "radii": [
+          0.049,
+          0.044,
+          0.052
+        ]
+      },
+      {
+        "name": "upper_torso",
+        "center": [
+          0.0,
+          -0.195,
+          -0.014
+        ],
+        "radii": [
+          0.16,
+          0.115,
+          0.094
+        ]
+      }
+    ],
+    "capsules": [
+      {
+        "name": "neck",
+        "a": [
+          0.0,
+          -0.095,
+          -0.016
+        ],
+        "b": [
+          0.0,
+          0.04,
+          -0.01
+        ],
+        "radius": 0.049
+      },
+      {
+        "name": "shoulder_left",
+        "a": [
+          -0.015,
+          -0.12,
+          -0.014
+        ],
+        "b": [
+          -0.168,
+          -0.155,
+          -0.014
+        ],
+        "radius": 0.06
+      },
+      {
+        "name": "shoulder_right",
+        "a": [
+          0.015,
+          -0.12,
+          -0.014
+        ],
+        "b": [
+          0.168,
+          -0.155,
+          -0.014
+        ],
+        "radius": 0.06
+      }
+    ]
+  },
+  "collidersByBody": {
+    "female": {
+      "ellipsoids": [
+        {
+          "name": "cranium",
+          "center": [
+            0.0,
+            0.126,
+            -0.014
+          ],
+          "radii": [
+            0.079,
+            0.102,
+            0.096
+          ]
+        },
+        {
+          "name": "upper_face",
+          "center": [
+            0.0,
+            0.08,
+            0.022
+          ],
+          "radii": [
+            0.068,
+            0.07,
+            0.069
+          ]
+        },
+        {
+          "name": "jaw_chin",
+          "center": [
+            0.0,
+            0.028,
+            0.042
+          ],
+          "radii": [
+            0.049,
+            0.044,
+            0.052
+          ]
+        },
+        {
+          "name": "upper_torso",
+          "center": [
+            0.0,
+            -0.195,
+            -0.014
+          ],
+          "radii": [
+            0.16,
+            0.115,
+            0.094
+          ]
+        }
+      ],
+      "capsules": [
+        {
+          "name": "neck",
+          "a": [
+            0.0,
+            -0.095,
+            -0.016
+          ],
+          "b": [
+            0.0,
+            0.04,
+            -0.01
+          ],
+          "radius": 0.049
+        },
+        {
+          "name": "shoulder_left",
+          "a": [
+            -0.015,
+            -0.12,
+            -0.014
+          ],
+          "b": [
+            -0.168,
+            -0.155,
+            -0.014
+          ],
+          "radius": 0.06
+        },
+        {
+          "name": "shoulder_right",
+          "a": [
+            0.015,
+            -0.12,
+            -0.014
+          ],
+          "b": [
+            0.168,
+            -0.155,
+            -0.014
+          ],
+          "radius": 0.06
+        }
+      ]
+    },
+    "male": {
+      "ellipsoids": [
+        {
+          "name": "cranium",
+          "center": [
+            0.0,
+            0.126,
+            -0.014
+          ],
+          "radii": [
+            0.08,
+            0.102,
+            0.097
+          ]
+        },
+        {
+          "name": "upper_face",
+          "center": [
+            0.0,
+            0.08,
+            0.024
+          ],
+          "radii": [
+            0.072,
+            0.072,
+            0.071
+          ]
+        },
+        {
+          "name": "jaw_chin",
+          "center": [
+            0.0,
+            0.026,
+            0.042
+          ],
+          "radii": [
+            0.058,
+            0.046,
+            0.058
+          ]
+        },
+        {
+          "name": "upper_torso",
+          "center": [
+            0.0,
+            -0.195,
+            -0.016
+          ],
+          "radii": [
+            0.198,
+            0.12,
+            0.106
+          ]
+        }
+      ],
+      "capsules": [
+        {
+          "name": "neck",
+          "a": [
+            0.0,
+            -0.095,
+            -0.016
+          ],
+          "b": [
+            0.0,
+            0.04,
+            -0.01
+          ],
+          "radius": 0.058
+        },
+        {
+          "name": "shoulder_left",
+          "a": [
+            -0.015,
+            -0.12,
+            -0.016
+          ],
+          "b": [
+            -0.205,
+            -0.152,
+            -0.016
+          ],
+          "radius": 0.07
+        },
+        {
+          "name": "shoulder_right",
+          "a": [
+            0.015,
+            -0.12,
+            -0.016
+          ],
+          "b": [
+            0.205,
+            -0.152,
+            -0.016
+          ],
+          "radius": 0.07
+        }
+      ]
+    }
+  },
+  "lods": [
+    {
+      "id": "ultra",
+      "label": "Ultra (100%)",
+      "strandRatio": 1.0,
+      "widthScale": 1.0
+    },
+    {
+      "id": "high",
+      "label": "High (65%)",
+      "strandRatio": 0.65,
+      "widthScale": 1.24
+    },
+    {
+      "id": "medium",
+      "label": "Medium (40%)",
+      "strandRatio": 0.4,
+      "widthScale": 1.52
+    },
+    {
+      "id": "low",
+      "label": "Low (22%)",
+      "strandRatio": 0.22,
+      "widthScale": 1.95
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "sourceRoot": "C:\\Users\\javic\\.gemini\\antigravity\\scratch\\hair-fluid-engine",
+  "syncedAt": "2026-12-17T02:26:06.836Z",
+  "grooms": {
+    "short_flow": {
+      "groom.manifest.json": {
+        "bytes": 6414,
+        "mtimeIso": "2026-12-17T02:07:33.163Z",
+        "sha256": "da9bf786cc79c351cf17177d7e0088418aa3463c73c2580a820dce38722f124a"
+      },
+      "groom.hairbin": {
+        "bytes": 5966720,
+        "mtimeIso": "2026-12-17T02:07:33.147Z",
+        "sha256": "1d9b70d46f8c2d4636e399c0e4c815a4e966832ca345337fec349b8666e3a4f8"
+      }
+    },
+    "bob_cut": {
+      "groom.manifest.json": {
+        "bytes": 6405,
+        "mtimeIso": "2026-12-17T02:07:32.323Z",
+        "sha256": "84e5ccccfdad7f21a0015fde65bc50b1686d3a51150e737363acbfbc9807ef1b"
+      },
+      "groom.hairbin": {
+        "bytes": 8493856,
+        "mtimeIso": "2026-12-17T02:07:32.307Z",
+        "sha256": "c0f7c169c5a4ebe0c98c8504e86143b4f3bffc28f91d92da748bd914666e3e0f"
+      }
+    },
+    "wavy_flow": {
+      "groom.manifest.json": {
+        "bytes": 6412,
+        "mtimeIso": "2026-12-17T02:07:31.237Z",
+        "sha256": "5a4aa1136e09afba7e10a9abbf7135cdf2e04c30af26d720808e144f8e06c68b"
+      },
+      "groom.hairbin": {
+        "bytes": 7661408,
+        "mtimeIso": "2026-12-17T02:07:31.219Z",
+        "sha256": "e601a7c4c060318b4b6fb7023b34cd6c63a4bc1efd01a33e77c93c7296a690a2"
+      }
+    },
+    "long_silk": {
+      "groom.manifest.json": {
+        "bytes": 6411,
+        "mtimeIso": "2026-12-17T02:07:30.167Z",
+        "sha256": "6995716401f558c6034515be9f33266d0c45b1e735087b0b56abf243f75169b4"
+      },
+      "groom.hairbin": {
+        "bytes": 10190112,
+        "mtimeIso": "2026-12-17T02:07:30.144Z",
+        "sha256": "50f82387b865282754a136f64982cb33f4603308ddbb544a55e44f7338e16e72"
+      }
+    }
+  },
+  "upstreamEngine": {
+    "HairGroomLoader.js": {
+      "bytes": 4584,
+      "mtimeIso": "2026-12-17T02:12:33.647Z",
+      "sha256": "a9e7c51ad2128103c604fd9f2a9a36daa951dbe5927d7f3b111fc2a092f82135"
+    },
+    "HairFluidSystem.js": {
+      "bytes": 9986,
+      "mtimeIso": "2026-12-17T02:12:33.747Z",
+      "sha256": "d8dfaafcd8910d2d408674e1fd94eea2a3eb804d3227faeb52a41d083ac2e15c"
+    },
+    "HairFluidSolver.js": {
+      "bytes": 47787,
+      "mtimeIso": "2026-12-16T02:16:06.968Z",
+      "sha256": "879b8b8c7c4d4eef7b5f48e33d091ea89155d6f2af15b6eaa673d15c2e64fae9"
+    },
+    "HairStrandRenderer.js": {
+      "bytes": 18378,
+      "mtimeIso": "2026-12-17T02:07:50.335Z",
+      "sha256": "7ec6329841b145dd216558b7b09542c1017dd478c1ca9db471e01853cfd28644"
+    }
+  },
+  "adaptedEngine": {
+    "HairGroomLoader.js": {
+      "bytes": 4584,
+      "mtimeIso": "2026-12-17T02:12:33.647Z",
+      "sha256": "a9e7c51ad2128103c604fd9f2a9a36daa951dbe5927d7f3b111fc2a092f82135"
+    },
+    "HairFluidSystem.js": {
+      "bytes": 10137,
+      "mtimeIso": "2026-12-17T02:25:31.002Z",
+      "sha256": "ea2ca94868f318f91c5dd2cd4080bb09fea63876a573c6c54518dcb66275582c"
+    },
+    "HairFluidSolver.js": {
+      "bytes": 52826,
+      "mtimeIso": "2026-12-17T02:24:57.556Z",
+      "sha256": "734d68f8df68c3d0b14f3c150f2bbf1ef899347ec9e1a8902af2451162501a82"
+    },
+    "HairStrandRenderer.js": {
+      "bytes": 18426,
+      "mtimeIso": "2026-12-17T02:25:25.189Z",
+      "sha256": "cfe567c923989c3951a3c9b055776b1d18f43f2ac54f2f5e0f95a07983eb023e"
+    }
+  }
+}

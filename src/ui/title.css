@@ -1,0 +1,33 @@
+#harbor-title {
+  position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:flex-end;
+  overflow:auto;background:linear-gradient(90deg,transparent 24%,#090e1c44 46%,#090d19f2 92%),url('./loft.jpg') 37% 50%/cover;
+  color:#f6f4ef;padding:4vh 9vw;font-family:Outfit,Inter,system-ui,sans-serif;
+}
+#harbor-title section{width:min(368px,100%);margin-block:auto;padding:24px 26px;background:linear-gradient(155deg,rgba(14,21,38,.84),rgba(8,12,24,.90));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(235,168,72,.52);border-left:3.5px solid #fab243;clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px));box-shadow:0 22px 56px rgba(0,0,0,.62),0 0 28px rgba(92,242,226,.12)}
+#harbor-title .ward{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;letter-spacing:.26em;color:#7ef9ef}
+#harbor-title i{width:8px;height:8px;background:#5cf2e2;transform:rotate(45deg);box-shadow:0 0 14px #5cf2e2}
+#harbor-title h1{font-size:clamp(58px,min(9vw,13vh),98px);line-height:1.02;letter-spacing:-.055em;font-weight:800;margin:8px 0 4px;background:linear-gradient(180deg,#ffffff 30%,#ffe09e 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 16px rgba(0,0,0,.55))}
+#harbor-title .harbor{font-size:clamp(13px,2.2vh,18px);letter-spacing:.36em;font-weight:700;color:#fab243;padding-bottom:12px;border-bottom:1px solid rgba(92,242,226,.28)}
+#harbor-title .choices{margin:clamp(18px,4vh,34px) 0 14px;display:grid;gap:9px}
+#harbor-title button,#harbor-title select{font:inherit;color:inherit;border-radius:4px;background:linear-gradient(180deg,rgba(24,33,54,.92),rgba(12,17,30,.96));border:1px solid rgba(92,242,226,.42);cursor:pointer;transition:transform .12s ease,border-color .14s ease,box-shadow .14s ease,filter .12s ease}
+#harbor-title button{display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:clamp(44px,6.8vh,56px);font-size:17px;font-weight:700;letter-spacing:.03em;border-left:3px solid #5cf2e2;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));box-shadow:0 6px 18px rgba(0,0,0,.38)}
+#harbor-title button span{font-size:22px;font-weight:700}
+#harbor-title .resume:enabled,#harbor-title .resume:disabled~.fresh{background:linear-gradient(135deg,#ffd170,#e68a24);color:#140b03;border-color:#ffe7b0;border-left:3px solid #fff3cf;box-shadow:0 8px 24px rgba(250,178,67,.34)}
+#harbor-title button:disabled{opacity:.48;cursor:default}
+#harbor-title button:hover:enabled{filter:brightness(1.08);border-color:#82fbef;box-shadow:0 0 18px rgba(92,242,226,.28)}
+#harbor-title .resume:enabled:hover,#harbor-title .resume:disabled~.fresh:hover{box-shadow:0 0 22px rgba(250,178,67,.5)}
+#harbor-title select{padding:8px 12px;font-size:13.5px;font-weight:600;color:#dff8ff;max-width:100%;background:rgba(9,14,26,.94);border:1px solid rgba(92,242,226,.38)}
+#harbor-title select:hover{border-color:#fab243}
+#harbor-title label{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:600;color:#aeb8cc}
+#harbor-title p{margin-top:14px;font:12.5px Inter,system-ui,sans-serif;color:#aeb8cc}
+#harbor-title :focus-visible{outline:2px solid #86fff2;outline-offset:3px}
+@media(max-aspect-ratio: 11/10){
+ #harbor-title{justify-content:center;align-items:flex-end;background:linear-gradient(0deg,#090d19 10%,#090d19e6 45%,transparent 93%),url('./loft.jpg') 34% 44%/cover}
+ #harbor-title section{margin:auto 0 0}
+ #harbor-title h1{font-size:58px}
+ #harbor-title .choices{margin-top:18px}
+}
+@media(max-height:520px){#harbor-title{padding:12px 5vw}#harbor-title section{padding:16px 18px}#harbor-title h1{font-size:44px}#harbor-title .choices{margin:10px 0;gap:6px}#harbor-title p{margin-top:7px}}
+@media(max-aspect-ratio: 3/4){
+ #harbor-title{background:linear-gradient(0deg,#090d19 0%,#090d19 38%,#090d19d9 52%,transparent 74%),url('./loft.jpg') 32% top/auto 62% no-repeat,#090d19}
+}

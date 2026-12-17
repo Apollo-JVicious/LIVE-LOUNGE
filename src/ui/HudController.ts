@@ -950,7 +950,6 @@ export class HudController {
         }
       };
       b.addEventListener('pointerdown', (e) => {
-        if (heldPtr !== null && heldPtr !== e.pointerId) return;
         e.preventDefault();
         e.stopPropagation();
         heldPtr = e.pointerId;
@@ -1016,7 +1015,7 @@ export class HudController {
     midWrap.append(midStrip);
 
     const cluster = this.el('div', 'touch-action-cluster');
-    const slashBtn = makeTouchBtn('Slash', () => this.cb.slash(), 'touch-btn touch-slash', 260);
+    const slashBtn = makeTouchBtn('Slash', () => this.cb.slash(), 'touch-btn touch-slash', 165);
     const jumpBtn = makeTouchBtn('Jump', () => this.cb.jump());
     const zipBtn = makeTouchBtn('Zip', () => this.cb.webZip());
     const blastBtn = makeTouchBtn('Blast', () => this.cb.blast());

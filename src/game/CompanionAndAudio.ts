@@ -298,91 +298,146 @@ export class CompanionAndAudioController {
     const ctx = this.audioCtx;
     if (ctx.state === 'suspended') void ctx.resume();
     const now = ctx.currentTime;
+    const pitchJitter = 0.96 + Math.random() * 0.08;
 
-    // 1. Sharp filtered-noise air whoosh
-    const dur = stage === 3 ? 0.25 : 0.16;
+    // 1. Dual-band anime razor air-whip (low body sweep + crisp silk/steel air slice)
+    const dur = stage === 3 ? 0.26 : 0.165;
     const bufSize = Math.floor(ctx.sampleRate * dur);
     const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     for (let i = 0; i < bufSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufSize) * Math.PI);
+      const env = Math.pow(Math.sin((i / bufSize) * Math.PI), 0.72);
+      data[i] = (Math.random() * 2 - 1) * env;
     }
+
     const noiseSrc = ctx.createBufferSource();
     noiseSrc.buffer = noiseBuf;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = stage === 3 ? 1.6 : 2.3;
-    filter.frequency.setValueAtTime((stage === 1 ? 2100 : stage === 2 ? 2500 : 3100) * (moonlit ? 1.15 : 1), now);
-    filter.frequency.exponentialRampToValueAtTime(stage === 3 ? 340 : 480, now + dur);
+    const bodyFilt = ctx.createBiquadFilter();
+    bodyFilt.type = 'bandpass';
+    bodyFilt.Q.value = stage === 3 ? 1.5 : 2.1;
+    bodyFilt.frequency.setValueAtTime((stage === 1 ? 2600 : stage === 2 ? 3200 : 4100) * pitchJitter, now);
+    bodyFilt.frequency.exponentialRampToValueAtTime(stage === 3 ? 280 : 420, now + dur);
 
     const whooshGain = ctx.createGain();
-    whooshGain.gain.setValueAtTime(stage === 3 ? 0.78 : 0.64, now);
-    whooshGain.gain.exponentialRampToValueAtTime(0.01, now + dur);
-    noiseSrc.connect(filter);
-    filter.connect(whooshGain);
+    whooshGain.gain.setValueAtTime(0.01, now);
+    whooshGain.gain.linearRampToValueAtTime(stage === 3 ? 0.85 : 0.68, now + 0.014);
+    whooshGain.gain.exponentialRampToValueAtTime(0.008, now + dur);
+    noiseSrc.connect(bodyFilt);
+    bodyFilt.connect(whooshGain);
     whooshGain.connect(this.sfxGain);
     noiseSrc.start(now);
 
-    // 2. Luminous psychic blade ring (+ lunar fifth shimmer when in Moonlit Neko form)
-    const freqs = moonlit
-      ? [stage === 1 ? 880 : stage === 2 ? 1046 : 1318, (stage === 1 ? 880 : stage === 2 ? 1046 : 1318) * 1.498]
-      : [stage === 1 ? 784 : stage === 2 ? 932 : 1175];
-    freqs.forEach((baseFreq, idx) => {
-      const bladeOsc = ctx.createOscillator();
-      bladeOsc.type = idx === 0 ? 'triangle' : 'sine';
-      bladeOsc.frequency.setValueAtTime(baseFreq, now);
-      bladeOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.58, now + 0.2);
-      const bladeGain = ctx.createGain();
-      bladeGain.gain.setValueAtTime(idx === 0 ? 0.28 : 0.16, now);
-      bladeGain.gain.exponentialRampToValueAtTime(0.004, now + 0.21);
-      bladeOsc.connect(bladeGain);
-      bladeGain.connect(this.sfxGain!);
-      bladeOsc.start(now);
-      bladeOsc.stop(now + 0.22);
+    // High-air razor sheen layer
+    const sheenSrc = ctx.createBufferSource();
+    sheenSrc.buffer = noiseBuf;
+    const hiFilt = ctx.createBiquadFilter();
+    hiFilt.type = 'highpass';
+    hiFilt.frequency.setValueAtTime(5200 * pitchJitter, now);
+    hiFilt.frequency.exponentialRampToValueAtTime(1600, now + dur * 0.85);
+    const sheenGain = ctx.createGain();
+    sheenGain.gain.setValueAtTime(stage === 3 ? 0.34 : 0.24, now);
+    sheenGain.gain.exponentialRampToValueAtTime(0.004, now + dur * 0.85);
+    sheenSrc.connect(hiFilt);
+    hiFilt.connect(sheenGain);
+    sheenGain.connect(this.sfxGain);
+    sheenSrc.start(now);
+
+    // 2. FM Katana Metallic Steel "Shing" (inharmonic steel partials + subtle FM shimmer)
+    const steelRatios = stage === 1 ? [1180, 1860] : stage === 2 ? [1390, 2190] : [1640, 2560, 3480];
+    const modOsc = ctx.createOscillator();
+    modOsc.type = 'sine';
+    modOsc.frequency.setValueAtTime((stage === 3 ? 640 : 490) * pitchJitter, now);
+    const modGain = ctx.createGain();
+    modGain.gain.setValueAtTime(stage === 3 ? 520 : 320, now);
+    modGain.gain.exponentialRampToValueAtTime(12, now + 0.14);
+    modOsc.connect(modGain);
+    modOsc.start(now);
+    modOsc.stop(now + 0.22);
+
+    steelRatios.forEach((rawF, idx) => {
+      const f = rawF * (moonlit ? 1.12 : 1.0) * pitchJitter;
+      const carrier = ctx.createOscillator();
+      carrier.type = idx === 0 ? 'triangle' : 'sine';
+      carrier.frequency.setValueAtTime(f, now);
+      carrier.frequency.exponentialRampToValueAtTime(f * 0.72, now + (stage === 3 ? 0.25 : 0.17));
+      modGain.connect(carrier.frequency);
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(idx === 0 ? 0.22 : 0.11, now);
+      cg.gain.exponentialRampToValueAtTime(0.003, now + (stage === 3 ? 0.26 : 0.18));
+      carrier.connect(cg);
+      cg.connect(this.sfxGain!);
+      carrier.start(now);
+      carrier.stop(now + (stage === 3 ? 0.28 : 0.19));
     });
 
-    // 3. Punchy sub-bass impact thump & transient crack
+    // 3. Psychic Electric Arc Crackle (short crisp astral spark burst)
+    const sparkDur = 0.065;
+    const sparkBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * sparkDur), ctx.sampleRate);
+    const sd = sparkBuf.getChannelData(0);
+    for (let i = 0; i < sd.length; i++) {
+      const snap = i % 19 < 4 ? 1.0 : 0.25;
+      sd[i] = (Math.random() * 2 - 1) * snap * (1 - i / sd.length);
+    }
+    const sparkSrc = ctx.createBufferSource();
+    sparkSrc.buffer = sparkBuf;
+    const sparkFilt = ctx.createBiquadFilter();
+    sparkFilt.type = 'bandpass';
+    sparkFilt.Q.value = 5.5;
+    sparkFilt.frequency.setValueAtTime(4800 * pitchJitter, now);
+    const sparkGain = ctx.createGain();
+    sparkGain.gain.setValueAtTime(stage === 3 ? 0.28 : 0.17, now);
+    sparkGain.gain.exponentialRampToValueAtTime(0.004, now + sparkDur);
+    sparkSrc.connect(sparkFilt);
+    sparkFilt.connect(sparkGain);
+    sparkGain.connect(this.sfxGain);
+    sparkSrc.start(now + 0.01);
+
+    // 4. Punchy sub-bass impact thump + crisp filtered slash crunch on hit
     if (hit) {
       const thump = ctx.createOscillator();
       thump.type = 'sine';
-      thump.frequency.setValueAtTime(185, now);
-      thump.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+      thump.frequency.setValueAtTime(stage === 3 ? 225 : 195, now);
+      thump.frequency.exponentialRampToValueAtTime(38, now + 0.14);
       const thumpGain = ctx.createGain();
-      thumpGain.gain.setValueAtTime(0.62, now);
-      thumpGain.gain.exponentialRampToValueAtTime(0.005, now + 0.14);
+      thumpGain.gain.setValueAtTime(stage === 3 ? 0.78 : 0.64, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.005, now + 0.16);
       thump.connect(thumpGain);
       thumpGain.connect(this.sfxGain);
       thump.start(now);
-      thump.stop(now + 0.15);
+      thump.stop(now + 0.17);
 
-      const crack = ctx.createOscillator();
-      crack.type = 'square';
-      crack.frequency.setValueAtTime(480, now);
-      crack.frequency.exponentialRampToValueAtTime(110, now + 0.055);
+      const crunchSrc = ctx.createBufferSource();
+      crunchSrc.buffer = sparkBuf;
+      const crunchFilt = ctx.createBiquadFilter();
+      crunchFilt.type = 'bandpass';
+      crunchFilt.Q.value = 1.8;
+      crunchFilt.frequency.setValueAtTime(1450 * pitchJitter, now);
+      crunchFilt.frequency.exponentialRampToValueAtTime(320, now + 0.06);
       const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.18, now);
-      cg.gain.exponentialRampToValueAtTime(0.004, now + 0.06);
-      crack.connect(cg);
+      cg.gain.setValueAtTime(stage === 3 ? 0.45 : 0.34, now);
+      cg.gain.exponentialRampToValueAtTime(0.004, now + 0.065);
+      crunchSrc.connect(crunchFilt);
+      crunchFilt.connect(cg);
       cg.connect(this.sfxGain);
-      crack.start(now);
-      crack.stop(now + 0.065);
+      crunchSrc.start(now);
     }
 
     if (kill) {
       for (const [f, delay] of [
-        [1568, 0.01],
-        [2093, 0.05],
+        [1318.5, 0.0],
+        [1760.0, 0.04],
+        [2349.3, 0.085],
       ] as Array<[number, number]>) {
         const chime = ctx.createOscillator();
-        chime.type = 'sine';
+        chime.type = 'triangle';
         chime.frequency.setValueAtTime(f, now + delay);
         const cg = ctx.createGain();
-        cg.gain.setValueAtTime(0.24, now + delay);
-        cg.gain.exponentialRampToValueAtTime(0.004, now + delay + 0.28);
+        cg.gain.setValueAtTime(0.22, now + delay);
+        cg.gain.exponentialRampToValueAtTime(0.004, now + delay + 0.32);
         chime.connect(cg);
         cg.connect(this.sfxGain);
         chime.start(now + delay);
-        chime.stop(now + delay + 0.3);
+        chime.stop(now + delay + 0.34);
       }
     }
   }
@@ -430,16 +485,35 @@ export class CompanionAndAudioController {
     if (ctx.state === 'suspended') void ctx.resume();
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.12);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.18, now);
-    g.gain.exponentialRampToValueAtTime(0.004, now + 0.12);
+    g.gain.setValueAtTime(0.17, now);
+    g.gain.exponentialRampToValueAtTime(0.004, now + 0.13);
     osc.connect(g);
     g.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.13);
+    osc.stop(now + 0.14);
+
+    // Subtle upward air puff
+    const dur = 0.09;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const n = ctx.createBufferSource();
+    n.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(900, now);
+    f.frequency.exponentialRampToValueAtTime(2400, now + dur);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.15, now);
+    ng.gain.exponentialRampToValueAtTime(0.004, now + dur);
+    n.connect(f);
+    f.connect(ng);
+    ng.connect(this.sfxGain);
+    n.start(now);
   }
 
   public playDashSfx(): void {
@@ -448,23 +522,37 @@ export class CompanionAndAudioController {
     const ctx = this.audioCtx;
     if (ctx.state === 'suspended') void ctx.resume();
     const now = ctx.currentTime;
-    const dur = 0.15;
+    const dur = 0.18;
     const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / data.length) * Math.PI);
     const src = ctx.createBufferSource();
     src.buffer = buf;
     const filt = ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(2600, now);
-    filt.frequency.exponentialRampToValueAtTime(650, now + dur);
+    filt.Q.value = 1.6;
+    filt.frequency.setValueAtTime(3400, now);
+    filt.frequency.exponentialRampToValueAtTime(480, now + dur);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.34, now);
+    g.gain.setValueAtTime(0.46, now);
     g.gain.exponentialRampToValueAtTime(0.005, now + dur);
     src.connect(filt);
     filt.connect(g);
     g.connect(this.sfxGain);
     src.start(now);
+
+    // Sonic zip harmonic
+    const zip = ctx.createOscillator();
+    zip.type = 'sine';
+    zip.frequency.setValueAtTime(980, now);
+    zip.frequency.exponentialRampToValueAtTime(290, now + 0.14);
+    const zg = ctx.createGain();
+    zg.gain.setValueAtTime(0.16, now);
+    zg.gain.exponentialRampToValueAtTime(0.004, now + 0.15);
+    zip.connect(zg);
+    zg.connect(this.sfxGain);
+    zip.start(now);
+    zip.stop(now + 0.16);
   }
 
   public playAbilitySfx(kind: 'blast' | 'starfall' | 'vortex' | 'tk'): void {

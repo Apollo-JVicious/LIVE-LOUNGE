@@ -239,16 +239,24 @@ export class InputController {
     window.addEventListener(
       'pointerdown',
       (e) => {
-        if (e.pointerType === 'touch') noteTouchStart();
-        else if (e.pointerType) this.lastPointerType = e.pointerType;
+        if (e.pointerType === 'touch') {
+          noteTouchStart();
+        } else if (e.pointerType) {
+          this.lastPointerType = e.pointerType;
+          this.lastTouchInputMs = -Infinity;
+        }
       },
       { capture: true, passive: true }
     );
     window.addEventListener(
       'pointermove',
       (e) => {
-        if (e.pointerType === 'touch') noteTouchEnd();
-        else if (e.pointerType) this.lastPointerType = e.pointerType;
+        if (e.pointerType === 'touch') {
+          noteTouchEnd();
+        } else if (e.pointerType) {
+          this.lastPointerType = e.pointerType;
+          this.lastTouchInputMs = -Infinity;
+        }
       },
       { capture: true, passive: true }
     );
@@ -298,7 +306,7 @@ export class InputController {
         this.lmbDown = true;
         this.dragStart.set(e.clientX, e.clientY);
         this.dragged = false;
-        this.lmbAutoRepeatTtl = 0.22;
+        this.lmbAutoRepeatTtl = 0.17;
         const rect = this.canvas.getBoundingClientRect();
         const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;

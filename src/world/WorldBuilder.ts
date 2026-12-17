@@ -1056,6 +1056,72 @@ export class WorldBuilder implements WorldCollision {
     this.group.add(mullionGroup);
     this.loftWallCutawayMeshes.push(mullionGroup);
 
+    // South Harbor Bay Picture Window (z = +5.05) with oak sill, cushioned window seat, mullions & sheer curtains
+    const southWinGroup = new THREE.Group();
+    // Low knee-wall base beneath the picture window
+    const southKnee = new THREE.Mesh(new THREE.BoxGeometry(11.1, 0.72, 0.22), this.mats.wallPlaster);
+    southKnee.position.set(0, loftY + 0.36, 5.05);
+    southKnee.castShadow = true;
+    southKnee.receiveShadow = true;
+    const southSill = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.08, 0.42), this.mats.oakFloor);
+    southSill.position.set(0, loftY + 0.74, 4.96);
+    southSill.receiveShadow = true;
+    // Wide panoramic glass pane overlooking Harbor Bay & Downtown
+    const southGlass = new THREE.Mesh(new THREE.BoxGeometry(10.8, 3.54, 0.08), this.mats.loftGlass);
+    southGlass.position.set(0, loftY + 2.55, 5.05);
+    // Dark architectural steel window frame & mullions
+    const southTopBar = new THREE.Mesh(new THREE.BoxGeometry(11.15, 0.14, 0.22), this.mats.darkMullion);
+    southTopBar.position.set(0, loftY + 4.35, 5.05);
+    const southTransom = new THREE.Mesh(new THREE.BoxGeometry(10.9, 0.08, 0.16), this.mats.darkMullion);
+    southTransom.position.set(0, loftY + 3.42, 5.05);
+    southWinGroup.add(southKnee, southSill, southGlass, southTopBar, southTransom);
+    for (const wx of [-5.42, -2.7, 0, 2.7, 5.42]) {
+      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.11, 3.62, 0.18), this.mats.darkMullion);
+      mull.position.set(wx, loftY + 2.56, 5.05);
+      mull.castShadow = true;
+      southWinGroup.add(mull);
+    }
+    // Cozy cushioned harbor window bench + warm accent pillows tucked along the sill
+    const benchCushion = new THREE.Mesh(createRoundedBoxGeometry(4.4, 0.14, 0.62, 0.045), this.mats.tealFabric);
+    benchCushion.position.set(0, loftY + 0.83, 4.74);
+    benchCushion.receiveShadow = true;
+    const benchBase = new THREE.Mesh(new THREE.BoxGeometry(4.48, 0.72, 0.56), this.mats.woodDark);
+    benchBase.position.set(0, loftY + 0.36, 4.72);
+    benchBase.castShadow = true;
+    const winPillowL = new THREE.Mesh(createRoundedBoxGeometry(0.42, 0.34, 0.14, 0.05), this.mats.warmTerracotta);
+    winPillowL.position.set(-1.72, loftY + 1.04, 4.86);
+    winPillowL.rotation.set(0.16, 0.28, 0.08);
+    const winPillowR = new THREE.Mesh(createRoundedBoxGeometry(0.42, 0.34, 0.14, 0.05), this.mats.creamPillow);
+    winPillowR.position.set(1.72, loftY + 1.04, 4.86);
+    winPillowR.rotation.set(0.16, -0.28, -0.08);
+    // Warm sunlit linen curtains framing left & right edges of the window
+    const curtainMat = this.mats.std({
+      color: '#f5ead6',
+      roughness: 0.9,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.82,
+    });
+    for (const cx of [-4.92, 4.92]) {
+      const drape = new THREE.Mesh(new THREE.BoxGeometry(0.82, 4.18, 0.12), curtainMat);
+      drape.position.set(cx, loftY + 2.22, 4.88);
+      southWinGroup.add(drape);
+    }
+    southWinGroup.add(benchBase, benchCushion, winPillowL, winPillowR);
+    this.group.add(southWinGroup);
+    this.loftWallCutawayMeshes.push(southWinGroup);
+    this.clickables.push({ kind: 'window', label: 'Harbor Bay Window (Vibe)', mesh: southGlass });
+    this.colliders.push({
+      minX: -5.55,
+      maxX: 5.55,
+      minY: loftY,
+      maxY: loftY + 4.4,
+      minZ: 4.92,
+      maxZ: 5.2,
+      climbable: false,
+      label: 'Loft South Bay Window',
+    });
+
     // Brass Balcony Guardrail along the East Panorama Balcony Edge
     const brassRailGroup = new THREE.Group();
     const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.05, 7.04), this.mats.brass);

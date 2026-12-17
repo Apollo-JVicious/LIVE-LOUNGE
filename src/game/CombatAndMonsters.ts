@@ -1005,10 +1005,9 @@ export class CombatAndMonstersController {
   ): SlashExecutionResult {
     this.lastCamYawDeg = camYawDeg;
     if (this.slashCooldown > 0) {
-      if (this.slashCooldown <= 0.24) {
-        this.queuedSlash = true;
-        this.queuedTargetPos = explicitTarget ? explicitTarget.clone() : null;
-      }
+      // Buffer every rapid tap during cooldown so fast clicking/tapping never drops a swing
+      this.queuedSlash = true;
+      this.queuedTargetPos = explicitTarget ? explicitTarget.clone() : null;
       return {
         didSlash: false,
         queued: true,
@@ -1037,8 +1036,8 @@ export class CombatAndMonstersController {
     this.enterCombatStance(5.2);
     const nextStage = (this.comboResetTtl > 0 ? (this.slashStage % 3) + 1 : 1) as 1 | 2 | 3;
     this.slashStage = nextStage;
-    this.slashCooldown = nextStage === 3 ? 0.36 : 0.26;
-    this.comboResetTtl = 0.95;
+    this.slashCooldown = nextStage === 3 ? 0.22 : 0.15;
+    this.comboResetTtl = 1.05;
     this.windWallsActive = true;
     this.windWallTtl = 3.2;
     this.lastAttackTtl = 0.48;
@@ -1047,7 +1046,7 @@ export class CombatAndMonstersController {
     const dir = new THREE.Vector3(Math.sin(aimYaw), 0, Math.cos(aimYaw)).normalize();
 
     this.slashSwingT = 0;
-    this.slashSwingDuration = nextStage === 3 ? 0.29 : 0.22;
+    this.slashSwingDuration = nextStage === 3 ? 0.24 : 0.18;
     this.slashAimYaw = aimYaw;
     this.slashTilt = nextStage === 1 ? 0.36 : nextStage === 2 ? -0.38 : 0.08;
     this.slashDirSign = nextStage === 2 ? -1 : 1;

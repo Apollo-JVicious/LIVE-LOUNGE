@@ -360,7 +360,7 @@ export class KimukiThreeApp {
         const saved = this.input.setSlashKey(code);
         this.showToast(`Slash Key set to [${formatKeyCodeLabel(saved)}]`, 2.2);
       },
-      setTouchMove: (nx, ny, sprint) => this.input.setTouchMove(nx, ny, sprint),
+      setTouchMove: (nx, ny, sprint) => this.input?.setTouchMove(nx, ny, sprint),
       rematchBoss: () => {
         this.combat.rematchBoss();
         this.showToast('Obsidian Titan awaits in Obsidian Cavern!', 2.8);

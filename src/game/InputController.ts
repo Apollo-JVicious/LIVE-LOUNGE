@@ -52,7 +52,7 @@ export function applyRadialDeadzone(
 const SLASH_KEY_STORAGE = 'kimuki_slash_key_v1';
 const CAMERA_FLOW_STORAGE = 'kimuki_camera_flow_v1';
 const UI_HOVER_SELECTOR =
-  '.hud-card, .hud-btn, .drawer-panel, button, input, select, a, #harbor-title, #sofa-scene, #story-cutscene, .loading-overlay';
+  '.hud-card, .hud-btn, .drawer-panel, .touch-controls, .touch-btn, .touch-util-btn, .touch-joy-pad, .interact-pill, .controller-pill, button, input, select, a, #harbor-title, #sofa-scene, #story-cutscene, .loading-overlay';
 
 export type CameraFlowMode = 'walk_edge' | 'walk_only' | 'manual';
 
@@ -122,6 +122,8 @@ export class InputController {
   private lastClientY = 0;
   private pointerInWindow = false;
   private pointerOverUi = false;
+  private lastTouchInputMs = -Infinity;
+  private lastPointerType = 'mouse';
   private shakeTrauma = 0;
   private shakeTime = 0;
   private fovCur = 60;
@@ -208,12 +210,48 @@ export class InputController {
     this.touchSprintHeld = sprint;
   }
 
+  private isTouchCompatMouseEvent(e: MouseEvent): boolean {
+    const sc = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities;
+    if (sc?.firesTouchEvents) return true;
+    return this.lastPointerType === 'touch' && performance.now() - this.lastTouchInputMs < 700;
+  }
+
   private bindDomEvents(): void {
     window.addEventListener('blur', () => this.clearInputs());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.clearInputs();
     });
-    window.addEventListener('pointercancel', () => this.clearInputs());
+
+    const noteTouchStart = () => {
+      this.lastTouchInputMs = performance.now();
+      this.lastPointerType = 'touch';
+      this.pointerInWindow = false;
+      this.pointerOverUi = false;
+      this.isEdgePanning = 0;
+    };
+    const noteTouchEnd = () => {
+      this.lastTouchInputMs = performance.now();
+      this.lastPointerType = 'touch';
+    };
+    window.addEventListener('touchstart', noteTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchend', noteTouchEnd, { capture: true, passive: true });
+    window.addEventListener('touchcancel', noteTouchEnd, { capture: true, passive: true });
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch') noteTouchStart();
+        else if (e.pointerType) this.lastPointerType = e.pointerType;
+      },
+      { capture: true, passive: true }
+    );
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType === 'touch') noteTouchEnd();
+        else if (e.pointerType) this.lastPointerType = e.pointerType;
+      },
+      { capture: true, passive: true }
+    );
 
     window.addEventListener('keydown', (e) => {
       if (this.awaitingSlashRebind) {
@@ -253,6 +291,7 @@ export class InputController {
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
+      if (this.isTouchCompatMouseEvent(e)) return;
       this.markKeyboardActivity();
       this.lastPointer.set(e.clientX, e.clientY);
       if (e.button === 0) {
@@ -280,6 +319,7 @@ export class InputController {
     document.addEventListener('mouseleave', onPointerLeave);
 
     window.addEventListener('mousemove', (e) => {
+      if (this.isTouchCompatMouseEvent(e)) return;
       this.lastClientX = e.clientX;
       this.lastClientY = e.clientY;
       this.pointerInWindow = true;
@@ -304,6 +344,7 @@ export class InputController {
     });
 
     window.addEventListener('mouseup', (e) => {
+      if (!this.lmbDown && !this.rmbDown && this.isTouchCompatMouseEvent(e)) return;
       if (e.button === 0) {
         this.lmbDown = false;
         this.dragged = false;
@@ -332,21 +373,23 @@ export class InputController {
       { passive: false }
     );
 
-    // Touch camera orbit (1 finger) & pinch zoom (2 fingers) for phone/tablet browsers
+    // Touch camera orbit (1 canvas finger) & pinch zoom (2 canvas fingers) using targetTouches
+    // so left-thumb joystick and right-thumb action buttons work simultaneously without interference
     this.canvas.addEventListener(
       'touchstart',
       (e) => {
-        if (e.touches.length === 1) {
-          const t = e.touches[0];
+        const ct = e.targetTouches;
+        if (ct.length === 1) {
+          const t = ct[0];
           this.touchLookId = t.identifier;
           this.touchLookLast.set(t.clientX, t.clientY);
           this.touchLookStart.set(t.clientX, t.clientY);
           this.touchLookDragged = false;
-        } else if (e.touches.length === 2) {
+        } else if (ct.length >= 2) {
           this.touchLookId = null;
           this.touchPinchDist = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
+            ct[0].clientX - ct[1].clientX,
+            ct[0].clientY - ct[1].clientY
           );
         }
       },
@@ -356,11 +399,12 @@ export class InputController {
     this.canvas.addEventListener(
       'touchmove',
       (e) => {
-        if (e.touches.length === 2) {
-          e.preventDefault();
+        const ct = e.targetTouches;
+        if (ct.length >= 2) {
+          if (e.cancelable) e.preventDefault();
           const d = Math.hypot(
-            e.touches[0].clientX - e.touches[1].clientX,
-            e.touches[0].clientY - e.touches[1].clientY
+            ct[0].clientX - ct[1].clientX,
+            ct[0].clientY - ct[1].clientY
           );
           if (this.touchPinchDist > 1 && d > 1) {
             const ratio = this.touchPinchDist / d;
@@ -369,10 +413,10 @@ export class InputController {
           this.touchPinchDist = d;
           return;
         }
-        if (e.touches.length === 1 && this.touchLookId !== null) {
-          const t = Array.from(e.touches).find((x) => x.identifier === this.touchLookId);
+        if (ct.length === 1 && this.touchLookId !== null) {
+          const t = Array.from(ct).find((x) => x.identifier === this.touchLookId);
           if (!t) return;
-          e.preventDefault();
+          if (e.cancelable) e.preventDefault();
           const dx = Math.max(-45, Math.min(45, t.clientX - this.touchLookLast.x));
           const dy = Math.max(-45, Math.min(45, t.clientY - this.touchLookLast.y));
           this.touchLookLast.set(t.clientX, t.clientY);
@@ -382,7 +426,7 @@ export class InputController {
           if (this.touchLookDragged) {
             this.targetYaw = (this.targetYaw + dx * 0.42 + 360) % 360;
             this.targetPitch = Math.max(-6, Math.min(62, this.targetPitch + dy * 0.32));
-            this.autoFollowGrace = 1.5;
+            this.autoFollowGrace = 1.15;
           }
         }
       },
@@ -390,19 +434,27 @@ export class InputController {
     );
 
     const endTouch = (e: TouchEvent) => {
-      if (e.touches.length < 2) this.touchPinchDist = 0;
-      if (e.touches.length === 0) {
-        if (this.touchLookId !== null && !this.touchLookDragged) {
-          const t = e.changedTouches[0];
-          if (t) {
+      const ct = e.targetTouches;
+      if (ct.length < 2) this.touchPinchDist = 0;
+      if (this.touchLookId !== null) {
+        const endedLook = Array.from(e.changedTouches).find((x) => x.identifier === this.touchLookId);
+        if (endedLook) {
+          if (e.type !== 'touchcancel' && !this.touchLookDragged) {
             const rect = this.canvas.getBoundingClientRect();
-            const ndcX = ((t.clientX - rect.left) / rect.width) * 2 - 1;
-            const ndcY = -((t.clientY - rect.top) / rect.height) * 2 + 1;
+            const ndcX = ((endedLook.clientX - rect.left) / rect.width) * 2 - 1;
+            const ndcY = -((endedLook.clientY - rect.top) / rect.height) * 2 + 1;
             this.actions.handleWorldClick(ndcX, ndcY);
           }
+          this.touchLookId = null;
+          this.touchLookDragged = false;
         }
-        this.touchLookId = null;
-        this.touchLookDragged = false;
+      }
+      if (ct.length === 1 && this.touchLookId === null) {
+        const t = ct[0];
+        this.touchLookId = t.identifier;
+        this.touchLookLast.set(t.clientX, t.clientY);
+        this.touchLookStart.set(t.clientX, t.clientY);
+        this.touchLookDragged = true;
       }
     };
     this.canvas.addEventListener('touchend', endTouch, { passive: true });

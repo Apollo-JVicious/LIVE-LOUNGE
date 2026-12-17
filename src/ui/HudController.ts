@@ -220,6 +220,12 @@ export class HudController {
   private touchAuraBtn!: HTMLButtonElement;
   private touchExtraRow!: HTMLElement;
   private touchPowersExpanded = false;
+  private readonly touchResetters: Array<() => void> = [];
+  private btnMobileSound!: HTMLButtonElement;
+  private btnMobileQuest!: HTMLButtonElement;
+  private btnMobileMenu!: HTMLButtonElement;
+  private mobileMenuOpen = false;
+  private mobileQuestOpen = false;
   private reticleEl!: HTMLElement;
   private reticleX = typeof window !== 'undefined' ? Math.round(window.innerWidth * 0.5) : 640;
   private reticleY = typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.5) : 400;
@@ -245,6 +251,9 @@ export class HudController {
     window.addEventListener('resize', () => {
       this.isCoarseTouchDevice =
         window.matchMedia('(pointer: coarse)').matches || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (this.isCoarseTouchDevice) {
+        this.reticleTouchSuppressed = true;
+      }
       this.refreshTouchLayerVisibility();
       this.refreshReticleVisibility();
     });
@@ -335,7 +344,15 @@ export class HudController {
     nameRow.appendChild(this.el('span', 'tl-title', 'KIMUKI'));
     this.lblDistrict = this.el('span', 'tl-district-pill', 'Harbor Plaza');
     this.lblSparks = this.el('span', 'tl-sparks-pill', '✦ 140');
-    nameRow.append(this.lblDistrict, this.lblSparks);
+    const mobileBtns = this.el('div', 'mobile-only-btns');
+    this.btnMobileSound = this.btn('🔊', () => this.cb.toggleSound(), 'hud-btn hud-btn-mini mobile-hdr-btn');
+    this.btnMobileSound.title = 'Toggle Sound';
+    this.btnMobileQuest = this.btn('🎯', () => this.toggleMobileQuest(), 'hud-btn hud-btn-mini mobile-hdr-btn');
+    this.btnMobileQuest.title = 'Show/Hide Mission Objective';
+    this.btnMobileMenu = this.btn('☰', () => this.toggleMobileMenu(), 'hud-btn hud-btn-mini mobile-hdr-btn');
+    this.btnMobileMenu.title = 'Zones, Story & Settings Menu';
+    mobileBtns.append(this.btnMobileSound, this.btnMobileQuest, this.btnMobileMenu);
+    nameRow.append(this.lblDistrict, this.lblSparks, mobileBtns);
     this.lblSub = this.el('div', 'tl-sub', 'Psychic Signal · 1📱 · Golden');
     heroMeta.append(nameRow, this.lblSub);
     heroRow.append(this.heroCrest, heroMeta);
@@ -888,6 +905,7 @@ export class HudController {
     };
 
     pad.addEventListener('pointerdown', (e) => {
+      if (activePtr !== null && activePtr !== e.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
       activePtr = e.pointerId;
@@ -903,52 +921,108 @@ export class HudController {
       e.preventDefault();
       updateFromClient(e.clientX, e.clientY);
     });
-    pad.addEventListener('pointerup', (e) => {
+    const endJoy = (e: PointerEvent) => {
       if (activePtr === e.pointerId) resetJoy();
+    };
+    pad.addEventListener('pointerup', endJoy);
+    pad.addEventListener('pointercancel', endJoy);
+    pad.addEventListener('lostpointercapture', endJoy);
+    window.addEventListener('blur', resetJoy);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) resetJoy();
     });
-    pad.addEventListener('pointercancel', resetJoy);
+    this.touchResetters.push(resetJoy);
 
-    const makeTouchBtn = (lbl: string, fn: () => void, cls = 'touch-btn') => {
-      const b = this.btn(lbl, fn, cls);
-      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    // True multi-touch buttons: fire immediately on pointerdown (0ms) so holding the left
+    // joystick never suppresses right-thumb Slash/Jump/Zip taps on mobile browsers.
+    const makeTouchBtn = (lbl: string, fn: () => void, cls = 'touch-btn', holdRepeatMs = 0) => {
+      const b = this.el('button', cls, lbl);
+      b.type = 'button';
+      let heldPtr: number | null = null;
+      let repeatId: number | null = null;
+      const stopHold = (e?: PointerEvent) => {
+        if (e && heldPtr !== e.pointerId) return;
+        heldPtr = null;
+        b.classList.remove('pressed');
+        if (repeatId !== null) {
+          window.clearInterval(repeatId);
+          repeatId = null;
+        }
+      };
+      b.addEventListener('pointerdown', (e) => {
+        if (heldPtr !== null && heldPtr !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        heldPtr = e.pointerId;
+        b.classList.add('pressed');
+        try {
+          b.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore unsupported capture
+        }
+        fn();
+        if (holdRepeatMs > 0) {
+          if (repeatId !== null) window.clearInterval(repeatId);
+          repeatId = window.setInterval(() => {
+            if (heldPtr !== null) fn();
+          }, holdRepeatMs);
+        }
+      });
+      b.addEventListener('pointerup', stopHold);
+      b.addEventListener('pointercancel', stopHold);
+      b.addEventListener('lostpointercapture', stopHold);
+      window.addEventListener('blur', () => stopHold());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stopHold();
+      });
+      this.touchResetters.push(() => stopHold());
+      // Keyboard fallback only (mouse/touch already handled on pointerdown)
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.detail === 0) fn();
+      });
       return b;
     };
 
     const midWrap = this.el('div', 'touch-mid-wrap');
     this.touchExtraRow = this.el('div', 'touch-extra-row');
     this.touchExtraRow.style.display = 'none';
+    this.touchSpiderBtn = makeTouchBtn('Spider', () => this.cb.toggleSpider(), 'touch-util-btn');
+    this.touchBoardBtn = makeTouchBtn('Board', () => this.cb.hoverboard(), 'touch-util-btn');
+    this.touchHairBtn = makeTouchBtn('Hair β', () => this.cb.cycleBetaHair(), 'touch-util-btn');
+    this.touchAuraBtn = makeTouchBtn('✦ Aura', () => this.cb.cycleAuraMode(), 'touch-util-btn');
     this.touchExtraRow.append(
-      makeTouchBtn('Aura', () => this.cb.cycleAuraMode(), 'touch-util-btn'),
+      this.touchSpiderBtn,
+      this.touchBoardBtn,
       makeTouchBtn('Star', () => this.cb.starfall(), 'touch-util-btn'),
       makeTouchBtn('Vortex', () => this.cb.vortex(), 'touch-util-btn'),
       makeTouchBtn('TK', () => this.cb.tk(), 'touch-util-btn'),
-      makeTouchBtn('Rail', () => this.cb.railGrind(), 'touch-util-btn')
+      makeTouchBtn('Rail', () => this.cb.railGrind(), 'touch-util-btn'),
+      this.touchAuraBtn,
+      this.touchHairBtn
     );
 
     const midStrip = this.el('div', 'touch-mid-strip');
     const healBtn = makeTouchBtn('Heal', () => this.cb.useResonanceHeal(), 'touch-util-btn');
     this.touchSwordBtn = makeTouchBtn('Blade', () => this.cb.toggleSword(), 'touch-util-btn');
-    this.touchBoardBtn = makeTouchBtn('Board', () => this.cb.hoverboard(), 'touch-util-btn');
-    this.touchHairBtn = makeTouchBtn('Hair β', () => this.cb.cycleBetaHair(), 'touch-util-btn');
-    this.touchAuraBtn = makeTouchBtn('✦ Aura', () => this.cb.cycleAuraMode(), 'touch-util-btn');
-    const moreBtn = makeTouchBtn('+Pow', () => {
+    const moreBtn = makeTouchBtn('+', () => {
       this.touchPowersExpanded = !this.touchPowersExpanded;
       this.touchExtraRow.style.display = this.touchPowersExpanded ? 'flex' : 'none';
-      moreBtn.textContent = this.touchPowersExpanded ? 'Close' : '+Pow';
+      moreBtn.textContent = this.touchPowersExpanded ? '✕' : '+';
       moreBtn.classList.toggle('active', this.touchPowersExpanded);
+      this.root.classList.toggle('touch-powers-open', this.touchPowersExpanded);
     }, 'touch-util-btn');
-    midStrip.append(healBtn, this.touchSwordBtn, this.touchBoardBtn, this.touchHairBtn, this.touchAuraBtn, moreBtn);
-    midWrap.append(this.touchExtraRow, midStrip);
+    midStrip.append(healBtn, this.touchSwordBtn, moreBtn);
+    midWrap.append(midStrip);
 
     const cluster = this.el('div', 'touch-action-cluster');
-    const slashBtn = makeTouchBtn('Slash', () => this.cb.slash(), 'touch-btn touch-slash');
+    const slashBtn = makeTouchBtn('Slash', () => this.cb.slash(), 'touch-btn touch-slash', 260);
     const jumpBtn = makeTouchBtn('Jump', () => this.cb.jump());
     const zipBtn = makeTouchBtn('Zip', () => this.cb.webZip());
-    this.touchSpiderBtn = makeTouchBtn('Spider', () => this.cb.toggleSpider());
     const blastBtn = makeTouchBtn('Blast', () => this.cb.blast());
-    cluster.append(slashBtn, jumpBtn, zipBtn, this.touchSpiderBtn, blastBtn);
+    cluster.append(slashBtn, jumpBtn, zipBtn, blastBtn);
 
-    wrap.append(pad, midWrap, cluster);
+    wrap.append(pad, this.touchExtraRow, midWrap, cluster);
     return wrap;
   }
 
@@ -974,8 +1048,8 @@ export class HudController {
   }
 
   private bindReticleEvents(): void {
-    const onPointerMove = (e: MouseEvent | PointerEvent) => {
-      if ('pointerType' in e && e.pointerType === 'touch') {
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || this.isCoarseTouchDevice) {
         this.reticleTouchSuppressed = true;
         this.refreshReticleVisibility();
         return;
@@ -990,8 +1064,8 @@ export class HudController {
       this.refreshReticleVisibility();
     };
 
-    const onPointerDown = (e: MouseEvent | PointerEvent) => {
-      if ('pointerType' in e && e.pointerType === 'touch') {
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || this.isCoarseTouchDevice) {
         this.reticleTouchSuppressed = true;
         this.reticleEl.classList.remove('pressing');
         this.refreshReticleVisibility();
@@ -1021,12 +1095,8 @@ export class HudController {
     };
 
     window.addEventListener('pointermove', onPointerMove, { capture: true, passive: true });
-    window.addEventListener('mousemove', onPointerMove, { capture: true, passive: true });
     window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
-    window.addEventListener('mousedown', onPointerDown, { capture: true, passive: true });
     window.addEventListener('pointerup', onPointerUp, { capture: true, passive: true });
-    window.addEventListener('mouseup', onPointerUp, { capture: true, passive: true });
-    window.addEventListener('pointercancel', onMouseLeaveWindow, { capture: true, passive: true });
     window.addEventListener('blur', onMouseLeaveWindow);
     window.addEventListener(
       'touchstart',
@@ -1039,8 +1109,10 @@ export class HudController {
     );
     document.addEventListener('mouseleave', onMouseLeaveWindow);
     document.addEventListener('mouseenter', () => {
-      this.reticlePointerInWindow = true;
-      this.refreshReticleVisibility();
+      if (!this.isCoarseTouchDevice) {
+        this.reticlePointerInWindow = true;
+        this.refreshReticleVisibility();
+      }
     });
   }
 
@@ -1093,8 +1165,17 @@ export class HudController {
     }
     this.cutsceneActive = active;
     document.body.classList.toggle('cutscene-active', active);
-    if (active) this.reticleEl.classList.remove('pressing');
+    if (active) {
+      this.reticleEl.classList.remove('pressing');
+      this.resetAllTouchInputs();
+    }
     this.refreshReticleVisibility();
+  }
+
+  private resetAllTouchInputs(): void {
+    for (const reset of this.touchResetters) {
+      reset();
+    }
   }
 
   public toggleReticle(force?: boolean): void {
@@ -1113,9 +1194,11 @@ export class HudController {
 
   private refreshTouchLayerVisibility(): void {
     if (!this.touchLayer) return;
+    const wasVisible = this.touchLayer.classList.contains('active');
     const show =
       this.touchMode === 'on' || (this.touchMode === 'auto' && this.isCoarseTouchDevice);
     this.touchLayer.classList.toggle('active', show);
+    if (wasVisible && !show) this.resetAllTouchInputs();
   }
 
   public isTextInputFocused(): boolean {
@@ -1123,9 +1206,23 @@ export class HudController {
     return active === this.chatInput || active === this.colabInput;
   }
 
+  public toggleMobileMenu(force?: boolean): void {
+    this.mobileMenuOpen = force ?? !this.mobileMenuOpen;
+    this.root.classList.toggle('mobile-menu-open', this.mobileMenuOpen);
+    this.btnMobileMenu?.classList.toggle('active', this.mobileMenuOpen);
+    if (this.btnMobileMenu) this.btnMobileMenu.textContent = this.mobileMenuOpen ? '✕' : '☰';
+  }
+
+  public toggleMobileQuest(force?: boolean): void {
+    this.mobileQuestOpen = force ?? !this.mobileQuestOpen;
+    this.root.classList.toggle('mobile-quest-open', this.mobileQuestOpen);
+    this.btnMobileQuest?.classList.toggle('teal-active', this.mobileQuestOpen);
+  }
+
   public toggleDrawer(kind: DrawerKind, force?: boolean): void {
     const show = force ?? this.activeDrawer !== kind;
     this.activeDrawer = show ? kind : 'none';
+    if (show && this.mobileMenuOpen) this.toggleMobileMenu(false);
     for (const [k, el] of this.drawers) {
       el.style.display = k === this.activeDrawer ? 'block' : 'none';
     }
@@ -1149,6 +1246,7 @@ export class HudController {
   public toggleMinimalHud(force?: boolean): void {
     this.minimalHud = force ?? !this.minimalHud;
     this.root.classList.toggle('hud-hidden', this.minimalHud);
+    if (this.minimalHud) this.resetAllTouchInputs();
     this.updateReticleHover(document.elementFromPoint(this.reticleX, this.reticleY));
   }
 
@@ -1369,6 +1467,11 @@ export class HudController {
     this.btnSoundQuick.textContent = soundActive ? '🔊 Sound' : '🔇 Sound Off';
     this.btnSoundQuick.classList.toggle('teal-active', soundActive);
     this.btnSoundQuick.classList.toggle('active', !st.audioRunning);
+    if (this.btnMobileSound) {
+      this.btnMobileSound.textContent = soundActive ? '🔊' : '🔇';
+      this.btnMobileSound.classList.toggle('teal-active', soundActive);
+      this.btnMobileSound.classList.toggle('active', !st.audioRunning);
+    }
     this.btnSoundQuick.title = soundActive
       ? 'WebAudio active — Click to mute music'
       : !st.audioRunning

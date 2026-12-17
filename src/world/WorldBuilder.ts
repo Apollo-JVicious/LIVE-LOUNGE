@@ -91,6 +91,8 @@ export class WorldBuilder implements WorldCollision {
   private spireCrystal: THREE.Object3D | null = null;
   private spireHalo: THREE.Object3D | null = null;
   private readonly obsidianCaps: THREE.Object3D[] = [];
+  private readonly swayingLanterns: Array<{ group: THREE.Group; phase: number }> = [];
+  private readonly bobbingBuoys: Array<{ group: THREE.Group; baseY: number; phase: number }> = [];
   private emberMesh: THREE.InstancedMesh | null = null;
   private readonly embers: Array<{
     baseX: number;
@@ -848,8 +850,14 @@ export class WorldBuilder implements WorldCollision {
     arcadeSign.position.set(-16.5, 5.4, 16.95);
     this.group.add(arcadeSign);
 
-    // Downtown Harbor Wall Lamps, Street Poles & Overhead String Fairy Lights
+    // Ornate Harbor Street Lamp Posts (tapered iron post, brass hood & warm glass lantern)
     const rng = mulberry32(2026);
+    const lanternGlassMat = this.mats.std({
+      color: '#ffe8b5',
+      emissive: '#ffaa44',
+      emissiveIntensity: 2.1,
+      roughness: 0.18,
+    });
     for (const [lx, lz] of [
       [5.2, -9.5],
       [5.2, 10.8],
@@ -861,15 +869,207 @@ export class WorldBuilder implements WorldCollision {
       [18.5, 2.5],
       [-11.2, 4.2],
     ]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 4.6, 8), this.mats.obsidianRock);
-      pole.position.set(lx, 2.3, lz);
+      const lamp = new THREE.Group();
+      lamp.position.set(lx, 0, lz);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.55, 8), this.mats.darkMullion);
+      base.position.y = 0.275;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 4.3, 8), this.mats.darkMullion);
+      pole.position.y = 2.45;
       pole.castShadow = true;
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 10, 10),
-        this.mats.std({ color: '#ffe3a8', emissive: '#ffaa44', emissiveIntensity: 2.0 })
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.09, 0.12, 8), this.mats.brass);
+      collar.position.y = 4.52;
+      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.34, 8), lanternGlassMat);
+      bulb.position.y = 4.74;
+      const hood = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.2, 8), this.mats.darkMullion);
+      hood.position.y = 5.0;
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), this.mats.brass);
+      finial.position.y = 5.12;
+      lamp.add(base, pole, collar, bulb, hood, finial);
+      this.group.add(lamp);
+    }
+
+    // Glowing Hanging Chochin Paper Lanterns along Midnight Ramen, Bean There & Neon Arcade eaves
+    const chochinWarmMat = this.mats.std({
+      color: '#ffebd2',
+      emissive: '#ff5d38',
+      emissiveIntensity: 1.75,
+      roughness: 0.45,
+    });
+    const chochinGoldMat = this.mats.std({
+      color: '#fff4d4',
+      emissive: '#ffaa32',
+      emissiveIntensity: 1.75,
+      roughness: 0.45,
+    });
+    const chochinCyanMat = this.mats.std({
+      color: '#e0fbff',
+      emissive: '#2ce0ff',
+      emissiveIntensity: 1.7,
+      roughness: 0.42,
+    });
+    const addChochin = (x: number, y: number, z: number, mat: THREE.Material, phase: number) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 5), this.mats.darkMullion);
+      cord.position.y = -0.17;
+      const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.05, 10), this.mats.darkMullion);
+      capTop.position.y = -0.35;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), mat);
+      body.scale.set(1.0, 1.32, 1.0);
+      body.position.y = -0.58;
+      const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.05, 10), this.mats.darkMullion);
+      capBot.position.y = -0.82;
+      g.add(cord, capTop, body, capBot);
+      this.group.add(g);
+      this.swayingLanterns.push({ group: g, phase });
+    };
+    // Midnight Ramen vermilion lanterns & indigo noren awning
+    const ramenAwning = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 9.8), this.mats.woodDark);
+    ramenAwning.position.set(-11.3, 3.38, -5.0);
+    ramenAwning.rotation.z = -0.2;
+    this.group.add(ramenAwning);
+    const norenMat = this.mats.std({ color: '#1b2b4c', roughness: 0.85 });
+    for (let i = 0; i < 4; i++) {
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.62, 0.56), norenMat);
+      cloth.position.set(-10.85, 2.96, -6.1 + i * 0.72);
+      this.group.add(cloth);
+    }
+    for (let i = 0; i < 5; i++) {
+      addChochin(-10.8, 3.22, -9.2 + i * 2.1, i % 2 === 0 ? chochinWarmMat : chochinGoldMat, i * 0.9);
+    }
+    // Bean There patio warm lanterns
+    for (let i = 0; i < 4; i++) {
+      addChochin(4.85, 3.2, 2.2 + i * 2.0, chochinGoldMat, 2.4 + i * 0.8);
+    }
+    // Neon Arcade cyan lanterns
+    for (let i = 0; i < 3; i++) {
+      addChochin(-19.2 + i * 2.7, 3.55, 16.25, chochinCyanMat, 4.1 + i * 1.1);
+    }
+
+    // Projecting Vertical Neon Blade Signs for layered anime street depth
+    const addBladeSign = (
+      x: number,
+      y: number,
+      z: number,
+      rotY: number,
+      text: string,
+      bg: string,
+      fg: string,
+      border: string
+    ) => {
+      const grp = new THREE.Group();
+      grp.position.set(x, y, z);
+      grp.rotation.y = rotY;
+      const bracketTop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.06), this.mats.darkMullion);
+      bracketTop.position.set(0.28, 0.85, 0);
+      const bracketBot = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.06), this.mats.darkMullion);
+      bracketBot.position.set(0.28, -0.85, 0);
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 2.2, 0.16),
+        this.mats.createSignMaterial(text, bg, fg, border)
       );
-      bulb.position.set(lx, 4.65, lz);
-      this.group.add(pole, bulb);
+      panel.position.set(0.78, 0, 0);
+      grp.add(bracketTop, bracketBot, panel);
+      this.group.add(grp);
+    };
+    addBladeSign(-12.0, 7.2, 1.4, 0, 'RAMEN', '#220d16', '#ffc296', '#ff5936');
+    addBladeSign(6.7, 6.4, 9.0, Math.PI, 'CAFE', '#1f150e', '#ffe4ad', '#f5a638');
+    addBladeSign(-12.1, 6.8, 17.0, 0, 'ARCADE', '#140c2b', '#ff94f6', '#56e8ff');
+
+    // Rooftop Architectural Skyline Props (Midnight Ramen Water Tower + Neon Arcade Crown & AC Units)
+    const wtGroup = new THREE.Group();
+    wtGroup.position.set(-18.2, 12.4, -7.8);
+    for (const [lx, lz] of [
+      [-0.75, -0.75],
+      [0.75, -0.75],
+      [-0.75, 0.75],
+      [0.75, 0.75],
+    ]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.1, 6), this.mats.darkMullion);
+      leg.position.set(lx, 1.05, lz);
+      wtGroup.add(leg);
+    }
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.24, 2.45, 14), this.mats.teakDeck);
+    tank.position.y = 3.25;
+    tank.castShadow = true;
+    const tankRoof = new THREE.Mesh(new THREE.ConeGeometry(1.36, 0.92, 14), this.mats.darkMullion);
+    tankRoof.position.y = 4.92;
+    wtGroup.add(tank, tankRoof);
+    this.group.add(wtGroup);
+
+    const acMat = this.mats.std({ color: '#8e96a2', roughness: 0.65, metalness: 0.35 });
+    for (const [ax, ay, az] of [
+      [-14.5, 12.85, -2.2],
+      [-14.5, 12.85, -0.6],
+      [-19.2, 10.85, 22.8],
+      [13.4, 8.85, 3.4],
+    ]) {
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.9, 0.95), acMat);
+      ac.position.set(ax, ay, az);
+      ac.castShadow = true;
+      this.group.add(ac);
+    }
+
+    // Harbor Waterfront Promenade Bollards, Brass Dock Lanterns & Bobbing Coastal Mooring Buoys
+    const ropeMat = this.mats.std({ color: '#c4ab86', roughness: 0.92 });
+    const addQuayBollards = (xs: number[], z: number) => {
+      for (let i = 0; i < xs.length; i++) {
+        const bx = xs[i];
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.82, 8), this.mats.woodDark);
+        post.position.set(bx, 0.41, z);
+        post.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.15, 0.1, 8), this.mats.brass);
+        cap.position.set(bx, 0.84, z);
+        this.group.add(post, cap);
+        if (i % 2 === 0) {
+          const glow = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 8), lanternGlassMat);
+          glow.position.set(bx, 0.98, z);
+          this.group.add(glow);
+        }
+        if (i < xs.length - 1 && xs[i + 1] - bx < 5.5) {
+          const midX = (bx + xs[i + 1]) * 0.5;
+          const span = xs[i + 1] - bx;
+          const curve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(bx, 0.72, z),
+            new THREE.Vector3(midX, 0.46, z),
+            new THREE.Vector3(xs[i + 1], 0.72, z)
+          );
+          const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.028, 5, false), ropeMat);
+          void span;
+          this.group.add(rope);
+        }
+      }
+    };
+    addQuayBollards([-10.5, -6.2, 6.2, 10.6, 15.0, 19.4], 28.35);
+    addQuayBollards([-10.5, -6.2, 6.2, 10.6, 15.0, 19.4], -18.35);
+
+    const buoyRedMat = this.mats.std({ color: '#df3d4a', roughness: 0.42 });
+    const buoyWhiteMat = this.mats.std({ color: '#f3f7ff', roughness: 0.4 });
+    const buoyBeaconMat = this.mats.std({
+      color: '#ffefad',
+      emissive: '#ff8a38',
+      emissiveIntensity: 2.2,
+      roughness: 0.2,
+    });
+    for (const [bx, bz, ph] of [
+      [-12.0, 35.5, 0.4],
+      [11.5, 36.8, 2.1],
+      [28.0, 24.5, 3.8],
+      [-8.5, -26.5, 5.2],
+    ]) {
+      const b = new THREE.Group();
+      b.position.set(bx, -0.05, bz);
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.55, 12), buoyRedMat);
+      hull.position.y = 0.22;
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.34, 12), buoyWhiteMat);
+      stripe.position.y = 0.64;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.65, 6), this.mats.darkMullion);
+      mast.position.y = 1.1;
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), buoyBeaconMat);
+      beacon.position.y = 1.46;
+      b.add(hull, stripe, mast, beacon);
+      this.group.add(b);
+      this.bobbingBuoys.push({ group: b, baseY: -0.05, phase: ph });
     }
 
     // Warm overhead string fairy light bulbs strung cleanly between poles, piers & building walls
@@ -2526,6 +2726,15 @@ export class WorldBuilder implements WorldCollision {
       const cap = this.obsidianCaps[i];
       cap.rotation.y = elapsed * 1.35 + i * 1.05;
       cap.position.y = 6.75 + Math.sin(elapsed * 2.1 + i) * 0.16;
+    }
+    for (const l of this.swayingLanterns) {
+      l.group.rotation.z = Math.sin(elapsed * 1.65 + l.phase) * 0.075;
+      l.group.rotation.x = Math.cos(elapsed * 1.3 + l.phase) * 0.045;
+    }
+    for (const b of this.bobbingBuoys) {
+      b.group.position.y = b.baseY + Math.sin(elapsed * 1.85 + b.phase) * 0.16;
+      b.group.rotation.z = Math.sin(elapsed * 1.45 + b.phase) * 0.11;
+      b.group.rotation.x = Math.cos(elapsed * 1.2 + b.phase) * 0.08;
     }
     if (this.emberMesh) {
       for (let i = 0; i < this.embers.length; i++) {

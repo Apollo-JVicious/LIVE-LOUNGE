@@ -304,12 +304,14 @@ export class KimukiThreeApp {
       toggleSpider: () => this.toggleSpider(),
       blast: () => this.triggerPulseBlast(),
       webZip: () => {
+        this.avatar.triggerDashAnim();
         this.companion.playDashSfx();
         this.player.webZipOrDash(this.world, this.input.yaw, (msg) => this.showToast(msg, 1.8));
       },
       starfall: () => this.triggerStarfallStrike(),
       vortex: () => this.triggerGravityVortex(),
       tk: () => {
+        this.avatar.triggerTkAnim();
         this.companion.playAbilitySfx('tk');
         this.showToast(this.combat.toggleTelekinesis(this.player.pos, this.input.yaw), 2.4);
       },
@@ -376,11 +378,13 @@ export class KimukiThreeApp {
         toggleSword: () => this.toggleSword(),
         swordSlash: () => this.doSwordSlash(),
         webZipOrDash: () => {
+          this.avatar.triggerDashAnim();
           this.companion.playDashSfx();
           this.player.webZipOrDash(this.world, this.input.yaw, (msg) => this.showToast(msg, 1.8));
         },
         pulseBlast: () => this.triggerPulseBlast(),
         telekinesis: () => {
+          this.avatar.triggerTkAnim();
           this.companion.playAbilitySfx('tk');
           this.showToast(this.combat.toggleTelekinesis(this.player.pos, this.input.yaw), 2.4);
         },
@@ -493,6 +497,7 @@ export class KimukiThreeApp {
       this.showToast('Need 25 Spirit Resonance for Gravity Vortex [Z]!', 2.0);
       return;
     }
+    this.avatar.triggerVortexAnim();
     this.companion.playAbilitySfx('vortex');
     this.showToast(this.combat.gravityVortex(this.player.pos, this.player.yawDeg), 2.4);
   }
@@ -506,6 +511,7 @@ export class KimukiThreeApp {
       this.showToast('Need 35 Spirit Resonance for Starfall Strike [X]!', 2.0);
       return;
     }
+    this.avatar.triggerStarfallAnim();
     this.companion.playAbilitySfx('starfall');
     this.showToast(this.combat.starfallStrike(this.player.pos, this.player.yawDeg), 2.4);
   }
@@ -517,11 +523,14 @@ export class KimukiThreeApp {
       this.player.vel.set(-Math.sin(a) * 8.5, 9.2, Math.cos(a) * 8.5);
       this.player.grounded = false;
       this.player.jumpsLeft = 1;
+      this.avatar.triggerFlipAnim();
       this.companion.playJumpSfx();
       this.showToast('Leapt off Solstice Sky-Rail! Press [B] anytime to re-grind', 2.2);
       return;
     }
+    const isDoubleJump = !this.player.grounded && !this.player.isSwimming && !this.player.isWallCrawling;
     if (this.player.jump()) {
+      if (isDoubleJump) this.avatar.triggerFlipAnim();
       this.companion.playJumpSfx();
     }
   }

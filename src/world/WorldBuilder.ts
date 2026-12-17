@@ -1849,6 +1849,43 @@ export class WorldBuilder implements WorldCollision {
       rune.position.set(px, 4.8, pz);
       this.group.add(rune);
     }
+
+    // Snow-capped Obsidian Mountain peaks rising around the Cavern rim (microclimate snow zone!)
+    const snowCapMat = this.mats.std({
+      color: '#edf5ff',
+      roughness: 0.72,
+      metalness: 0.04,
+      emissive: '#4d7aa6',
+      emissiveIntensity: 0.12,
+    });
+    for (const [dx, dz, rad, h] of [
+      [-16.5, 13.5, 7.6, 15.5],
+      [14.5, 15.0, 6.8, 13.2],
+      [-2.0, 19.5, 9.2, 20.5],
+      [-19.5, -2.5, 6.2, 11.4],
+      [18.2, 1.5, 5.8, 10.6],
+    ] as Array<[number, number, number, number]>) {
+      const mtnGroup = new THREE.Group();
+      mtnGroup.position.set(-32 + dx, -0.35, 52 + dz);
+      const rockPeak = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), this.mats.obsidianRock);
+      rockPeak.position.y = h * 0.5;
+      rockPeak.castShadow = true;
+      rockPeak.receiveShadow = true;
+      const snowCap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.52, h * 0.44, 7), snowCapMat);
+      snowCap.position.y = h * 0.79;
+      mtnGroup.add(rockPeak, snowCap);
+      this.group.add(mtnGroup);
+    }
+    // Frosted snowdrifts scattered along the mountain rim
+    for (let i = 0; i < 8; i++) {
+      const ang = 0.25 + (i / 8) * Math.PI * 1.5;
+      const sx = -32 + Math.cos(ang) * (15.5 + (i % 2) * 1.6);
+      const sz = 52 + Math.sin(ang) * (15.5 + (i % 2) * 1.6);
+      const drift = new THREE.Mesh(new THREE.CylinderGeometry(1.4 + (i % 3) * 0.5, 2.2, 0.28, 10), snowCapMat);
+      drift.position.set(sx, 0.34, sz);
+      drift.receiveShadow = true;
+      this.group.add(drift);
+    }
   }
 
   private buildWaystonesAndShards(): void {

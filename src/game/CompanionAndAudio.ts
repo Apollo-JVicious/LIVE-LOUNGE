@@ -33,6 +33,10 @@ export class CompanionAndAudioController {
   private masterComp: DynamicsCompressorNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private rainGain: GainNode | null = null;
+  private rainFilter: BiquadFilterNode | null = null;
+  private rainSource: AudioBufferSourceNode | null = null;
+  private rainLoading = false;
   private currentStemSource: AudioBufferSourceNode | null = null;
   private activeVibe: VibeId = 'golden_lounge';
   private musicUserDisabled = false;
@@ -146,6 +150,81 @@ export class CompanionAndAudioController {
     this.sfxGain = this.audioCtx.createGain();
     this.sfxGain.gain.value = 0.90;
     this.sfxGain.connect(this.masterComp);
+
+    this.rainFilter = this.audioCtx.createBiquadFilter();
+    this.rainFilter.type = 'lowpass';
+    this.rainFilter.frequency.value = 7200;
+    this.rainGain = this.audioCtx.createGain();
+    this.rainGain.gain.value = 0.0;
+    this.rainFilter.connect(this.rainGain);
+    this.rainGain.connect(this.masterComp);
+  }
+
+  public updateWeatherAudio(rainIntensity: number, stormIntensity: number, isIndoors: boolean): void {
+    if (!this.audioCtx || !this.rainGain || !this.rainFilter) return;
+    if (this.audioCtx.state !== 'running') return;
+    const now = this.audioCtx.currentTime;
+    const wet = Math.max(0, Math.min(1, rainIntensity + stormIntensity * 0.35));
+
+    if (wet > 0.06 && !this.rainSource && !this.rainLoading && this.musicOn) {
+      this.rainLoading = true;
+      const rainUrl = assetUrl('assets/audio/SW_MidnightRain_Loop.wav');
+      void (async () => {
+        try {
+          let buf = this.wavCache.get(rainUrl);
+          if (!buf && this.audioCtx) {
+            const res = await fetch(rainUrl);
+            if (!res.ok) return;
+            const arr = await res.arrayBuffer();
+            buf = await this.audioCtx.decodeAudioData(arr);
+            this.wavCache.set(rainUrl, buf);
+          }
+          if (!buf || !this.audioCtx || !this.rainFilter || this.rainSource) return;
+          const src = this.audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.loop = true;
+          src.connect(this.rainFilter);
+          src.start(0);
+          this.rainSource = src;
+        } catch {
+          // ignore offline/decode error
+        } finally {
+          this.rainLoading = false;
+        }
+      })();
+    }
+
+    const targetGain = this.musicOn ? wet * (isIndoors ? 0.16 : 0.30) : 0;
+    const targetCutoff = isIndoors ? 1050 : 6200 + stormIntensity * 2400;
+    this.rainGain.gain.setTargetAtTime(targetGain, now, 0.35);
+    this.rainFilter.frequency.setTargetAtTime(targetCutoff, now, 0.35);
+  }
+
+  public playThunderRumbleSfx(): void {
+    if (!this.audioCtx || !this.sfxGain || !this.musicOn || this.audioCtx.state !== 'running') return;
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+    const dur = 1.65;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const p = i / data.length;
+      const env = Math.sin(Math.min(1, p * 4.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.45);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(190, now);
+    lp.frequency.exponentialRampToValueAtTime(52, now + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.42, now);
+    g.gain.exponentialRampToValueAtTime(0.005, now + dur);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
   }
 
   private startFallbackPad(): void {

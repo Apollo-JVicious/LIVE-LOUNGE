@@ -77,7 +77,7 @@ const CHAPTERS: ChapterDef[] = [
       'Shadow Stalkers tore through the Midtown Alley rift beside Bean There Shelter. Clear their ambush to stabilize Downtown Plaza!',
     targetLocationId: 'street',
     beaconPos: [-8.8, 0.1, 6.5],
-    rewardXp: 150,
+    rewardXp: 120,
     rewardSparks: 100,
     describeObjective: (s) => {
       const n = Math.min(2, s.killsByArch.shadow_stalker ?? 0);
@@ -93,7 +93,7 @@ const CHAPTERS: ChapterDef[] = [
       'Spark traced a massive Ward drain east along Sakura Coastal Boulevard. Reclaim the Sakura Waystone and drive out the Tempest Wisps!',
     targetLocationId: 'boulevard',
     beaconPos: [41.0, 0.2, 14.0],
-    rewardXp: 220,
+    rewardXp: 165,
     rewardSparks: 140,
     describeObjective: (s) => {
       const ws = s.discoveredWaystones.includes('ws_sakura') ? 1 : 0;
@@ -114,7 +114,7 @@ const CHAPTERS: ChapterDef[] = [
       'Rocco prepped the harbor sailboat at Sakura Pier. Sail across the bay to re-sync 2 Outer Island Waystones and recover 3 Astral Shards.',
     targetLocationId: 'torii_island',
     beaconPos: [58.0, 0.5, -35.0],
-    rewardXp: 320,
+    rewardXp: 215,
     rewardSparks: 200,
     describeObjective: (s) => {
       const outer = Math.min(
@@ -139,7 +139,7 @@ const CHAPTERS: ChapterDef[] = [
       'Heavily armored Basalt Golems rose around North Park and the Cavern Approach to bar entry to the boss rift. Shatter their vanguard!',
     targetLocationId: 'street',
     beaconPos: [18.0, 0.15, -11.5],
-    rewardXp: 380,
+    rewardXp: 260,
     rewardSparks: 250,
     describeObjective: (s) => {
       const n = Math.min(2, s.killsByArch.basalt_golem ?? 0);
@@ -155,7 +155,7 @@ const CHAPTERS: ChapterDef[] = [
       'All harmonic Wards are aligned. Storm Obsidian Cavern and shatter the Obsidian Titan to seal Aurelia Harbor!',
     targetLocationId: 'dungeon',
     beaconPos: [-32.0, 0.3, 52.0],
-    rewardXp: 600,
+    rewardXp: 380,
     rewardSparks: 500,
     describeObjective: (s) => {
       const n = Math.min(1, s.killsByArch.boss ?? 0);
@@ -165,10 +165,26 @@ const CHAPTERS: ChapterDef[] = [
   },
 ];
 
-export function getSwordCountForLevel(level: number): number {
-  if (level >= 5) return 3;
-  if (level >= 4) return 2;
+export type UnlockMilestoneId = 'katana' | 'dual_wield' | 'tri_blade';
+
+const LEVEL_XP_CURVE = [220, 330, 450, 580, 720, 880, 1050] as const;
+
+export function getUnlockedSwordsForLevel(level: number): number {
+  if (level >= 8) return 3;
+  if (level >= 5) return 2;
   return 1;
+}
+
+export function getSwordCountForLevel(level: number): number {
+  return getUnlockedSwordsForLevel(level);
+}
+
+export function getUnlockMilestonesBetween(prevLevel: number, nextLevel: number): UnlockMilestoneId[] {
+  const crossed: UnlockMilestoneId[] = [];
+  if (prevLevel < 2 && nextLevel >= 2) crossed.push('katana');
+  if (prevLevel < 5 && nextLevel >= 5) crossed.push('dual_wield');
+  if (prevLevel < 8 && nextLevel >= 8) crossed.push('tri_blade');
+  return crossed;
 }
 
 export function getGravityOrbCountForLevel(_level: number): number {
@@ -176,24 +192,28 @@ export function getGravityOrbCountForLevel(_level: number): number {
 }
 
 export function getWeaponArtForLevel(level: number): { tier: 1 | 2 | 3; label: string; unlockSummary: string } {
+  if (level >= 8) {
+    return { tier: 3, label: 'Tri-Blade Sovereign', unlockSummary: '3⚔ MAX · Tri-Echo Crescents & Sovereign Surge' };
+  }
   if (level >= 5) {
-    return { tier: 3, label: 'Tri-Blade Sovereign', unlockSummary: '3 Swords (MAX) · Tri-Echo Crescents' };
+    return { tier: 3, label: 'Dual-Wield Earned', unlockSummary: '2⚔ Twin Astral Katanas Unlocked!' };
   }
   if (level >= 4) {
-    return { tier: 3, label: 'Dual Harmonic', unlockSummary: '2 Swords + Twin Wind-Wall Ripples' };
+    return { tier: 2, label: 'Resonance Overdrive', unlockSummary: '+20% Crit & Finisher Power Unlocked!' };
   }
   if (level >= 3) {
-    return { tier: 3, label: 'Tempest Mastery', unlockSummary: 'Astral Cyclone III + Empowered [Z] Vortex' };
+    return { tier: 2, label: 'Astral Wave Mastery', unlockSummary: '+15% Slash Reach & Faster Spirit Gain!' };
   }
   if (level >= 2) {
-    return { tier: 2, label: 'Astral Katana · Double', unlockSummary: 'Astral Katana + Double Slash Unlocked!' };
+    return { tier: 2, label: 'Astral Katana', unlockSummary: '1⚔ Astral Katana + Double Slash Unlocked!' };
   }
-  return { tier: 1, label: 'Psychic Remote', unlockSummary: 'Remote Control + Static Auto-Defense' };
+  return { tier: 1, label: 'Psychic Remote', unlockSummary: '1📱 Starter Remote + Static Auto-Defense' };
 }
 
 export interface StoryCallbacks {
   onReward: (sparks: number, msg: string) => void;
   onChapterCleared?: (chapterNumber: number, chapterId: string) => void;
+  onUnlockMilestone?: (milestone: UnlockMilestoneId, level: number) => void;
   onLevelUp: (
     level: number,
     maxHp: number,
@@ -216,6 +236,8 @@ interface RiftPortalVisual {
 export class StoryCampaign {
   public resonance = 40;
   public readonly maxResonance = 100;
+  public onUnlockMilestone?: (milestone: UnlockMilestoneId, level: number) => void;
+  public lastUnlockedMilestone: UnlockMilestoneId | null = null;
 
   private state: SavedStoryState;
   private activeBanner: { badge: string; title: string; body: string } | null = null;
@@ -385,7 +407,9 @@ export class StoryCampaign {
   }
 
   public get xpToNext(): number {
-    return 140 + (this.state.level - 1) * 90;
+    const idx = Math.max(0, this.state.level - 1);
+    if (idx < LEVEL_XP_CURVE.length) return LEVEL_XP_CURVE[idx];
+    return 1050 + (idx - (LEVEL_XP_CURVE.length - 1)) * 220;
   }
 
   public get maxHp(): number {
@@ -434,6 +458,7 @@ export class StoryCampaign {
   public resetProgress(): void {
     this.state = this.defaultState();
     this.resonance = 40;
+    this.lastUnlockedMilestone = null;
     this.saveState();
     this.syncBeaconTarget();
     this.cb.onLevelUp(
@@ -458,6 +483,7 @@ export class StoryCampaign {
   }
 
   public addXp(amount: number): number {
+    const prevLevel = this.state.level;
     let gainedLevels = 0;
     this.state.xp += amount;
     while (this.state.xp >= this.xpToNext) {
@@ -473,6 +499,14 @@ export class StoryCampaign {
         this.unlockedSwords,
         this.unlockedOrbs
       );
+      const milestones = getUnlockMilestonesBetween(prevLevel, this.state.level);
+      for (const milestone of milestones) {
+        this.lastUnlockedMilestone = milestone;
+        this.cb.onUnlockMilestone?.(milestone, this.state.level);
+        if (this.onUnlockMilestone && this.onUnlockMilestone !== this.cb.onUnlockMilestone) {
+          this.onUnlockMilestone(milestone, this.state.level);
+        }
+      }
     }
     this.saveState();
     return gainedLevels;
@@ -480,7 +514,8 @@ export class StoryCampaign {
 
   public recordKill(arch: MonsterArchetype | 'boss', _name: string): number {
     this.state.killsByArch[arch] = (this.state.killsByArch[arch] ?? 0) + 1;
-    const xpGain = arch === 'boss' ? 400 : arch === 'basalt_golem' ? 95 : 55;
+    const xpGain =
+      arch === 'boss' ? 260 : arch === 'basalt_golem' ? 90 : arch === 'tempest_wisp' ? 55 : 50;
     this.addXp(xpGain);
     this.checkChapterAdvance();
     return xpGain;
@@ -489,7 +524,7 @@ export class StoryCampaign {
   public recordWaystone(wsId: string, _name: string): void {
     if (!this.state.discoveredWaystones.includes(wsId)) {
       this.state.discoveredWaystones.push(wsId);
-      this.addXp(80);
+      this.addXp(55);
     }
     this.checkChapterAdvance();
   }
@@ -497,7 +532,7 @@ export class StoryCampaign {
   public recordShard(totalCollected: number): void {
     if (totalCollected > this.state.shardsCollected) {
       this.state.shardsCollected = totalCollected;
-      this.addXp(45);
+      this.addXp(35);
     }
     this.checkChapterAdvance();
   }
@@ -635,9 +670,10 @@ export class StoryCampaign {
   }
 
   public update(dt: number, elapsed: number, playerPos: THREE.Vector3): void {
-    // Passive Spirit Resonance regen when outdoors
+    // Passive Spirit Resonance regen when outdoors (boosted at Lv.3 Astral Wave Mastery)
     if (playerPos.y < 10.0 && this.resonance < this.maxResonance) {
-      this.resonance = Math.min(this.maxResonance, this.resonance + 2.2 * dt);
+      const passiveRate = this.state.level >= 3 ? 2.9 : 2.2;
+      this.resonance = Math.min(this.maxResonance, this.resonance + passiveRate * dt);
     }
 
     if (this.bannerTtl > 0) {

@@ -57,10 +57,14 @@ interface KaijuEffect {
   update: (p: number, dt: number) => void;
 }
 
+const KAIJU_CALM_MIN_SEC = 190;
+const KAIJU_CALM_MAX_SEC = 240;
+
 export interface KaijuEventCallbacks {
   onAlertStart: (name: string, district: string) => void;
   onKaijuSpawn: (name: string) => void;
   onKaijuDefeated: (name: string, sparks: number, xp: number) => void;
+  onKaijuDefeatedCutscene?: (name: string, defeatedCount: number) => void;
   onReward: (sparks: number, msg: string) => void;
   onDamagePlayer: (dmg: number) => void;
   onDamageEvent: (worldPos: THREE.Vector3, amount: number, label?: string) => void;
@@ -76,21 +80,24 @@ export class KaijuEventController {
   public maxHp = 650;
   public defeatedCount = 0;
   public chillMode = false;
+  /** Optional standalone hook fired right when a Kaiju 1v1 duel is won (e.g. to trigger a Victory cutscene). */
+  public onKaijuDefeated?: (name: string, defeatedCount: number) => void;
 
   public readonly evacPos = new THREE.Vector3(5.2, 0.06, 5.2);
   public readonly kaijuPos = new THREE.Vector3(2.0, 0.05, 19.5);
 
   private activeVariant = KAIJU_VARIANTS[0];
-  private phaseTimer = 95.0; // Periodic Kaiju threat (or trigger/intercept anytime via [T])
+  private phaseTimer = 210.0; // Calm 190-240s interval between solitary 1v1 Kaiju duels (or [T] anytime)
   private evacuatedSet = new Set<string>();
   private evacBonusPaid = false;
   private evacIndex = 0;
   private defenderNpc: NpcState | null = null;
-  private allyShotCooldown = 1.6;
-  private kaijuSlamCooldown = 4.8;
-  private kaijuVolleyCooldown = 2.6;
+  private kaijuSlamCooldown = 5.4;
+  private kaijuVolleyCooldown = 3.2;
   private hitFlashTimer = 0;
-  private slamTelegraph: { ring: THREE.Mesh; timer: number } | null = null;
+  private slamTelegraph: { innerRing: THREE.Mesh; outerRing: THREE.Mesh; timer: number; duration: number } | null =
+    null;
+  private volleyTelegraph: { halo: THREE.Mesh; timer: number; duration: number } | null = null;
   private bannerText = '';
 
   private readonly shelterGroup = new THREE.Group();
@@ -302,20 +309,40 @@ export class KaijuEventController {
     return Math.hypot(pos.x - this.evacPos.x, pos.z - this.evacPos.z) <= 3.7;
   }
 
+  private rollCalmInterval(): number {
+    return KAIJU_CALM_MIN_SEC + Math.random() * (KAIJU_CALM_MAX_SEC - KAIJU_CALM_MIN_SEC);
+  }
+
+  public setOnKaijuDefeated(fn?: (name: string, defeatedCount: number) => void): void {
+    this.onKaijuDefeated = fn;
+  }
+
+  private clearTelegraphs(): void {
+    if (this.slamTelegraph) {
+      this.scene.remove(this.slamTelegraph.innerRing, this.slamTelegraph.outerRing);
+      this.slamTelegraph.innerRing.geometry.dispose();
+      (this.slamTelegraph.innerRing.material as THREE.Material).dispose();
+      this.slamTelegraph.outerRing.geometry.dispose();
+      (this.slamTelegraph.outerRing.material as THREE.Material).dispose();
+      this.slamTelegraph = null;
+    }
+    if (this.volleyTelegraph) {
+      this.scene.remove(this.volleyTelegraph.halo);
+      this.volleyTelegraph.halo.geometry.dispose();
+      (this.volleyTelegraph.halo.material as THREE.Material).dispose();
+      this.volleyTelegraph = null;
+    }
+  }
+
   public setChillMode(chill: boolean): void {
     this.chillMode = chill;
     if (chill && this.phase !== 'calm') {
       this.phase = 'calm';
-      this.phaseTimer = 150.0;
+      this.phaseTimer = this.rollCalmInterval();
       this.hp = 0;
       this.kaijuGroup.visible = false;
       this.clearOrbs();
-      if (this.slamTelegraph) {
-        this.scene.remove(this.slamTelegraph.ring);
-        this.slamTelegraph.ring.geometry.dispose();
-        (this.slamTelegraph.ring.material as THREE.Material).dispose();
-        this.slamTelegraph = null;
-      }
+      this.clearTelegraphs();
       this.bannerText = '';
       this.releaseEvacuees();
     }
@@ -347,9 +374,10 @@ export class KaijuEventController {
     this.evacuatedSet.clear();
     this.evacBonusPaid = false;
     this.hitFlashTimer = 0;
-    this.kaijuSlamCooldown = 4.5;
-    this.kaijuVolleyCooldown = 2.4;
-    this.bannerText = `⚠ KAIJU WARNING · ${this.activeVariant.name} approaching ${this.activeVariant.district}!`;
+    this.clearTelegraphs();
+    this.kaijuSlamCooldown = 5.4;
+    this.kaijuVolleyCooldown = 3.2;
+    this.bannerText = `⚠ 1v1 KAIJU DUEL · ${this.activeVariant.name} approaching ${this.activeVariant.district}!`;
 
     // Assign 1 Vanguard Defender Ally (June / Spark alternating) & evacuate remaining 5 citizens
     const defChoice = this.defeatedCount % 2 === 0 ? 'June' : 'Spark';
@@ -403,18 +431,15 @@ export class KaijuEventController {
     this.phaseTimer = 5.0;
     this.defeatedCount += 1;
     this.kaijuGroup.visible = false;
-    if (this.slamTelegraph) {
-      this.scene.remove(this.slamTelegraph.ring);
-      this.slamTelegraph = null;
-    }
+    this.clearTelegraphs();
     this.clearOrbs();
-    this.bannerText = `ALL CLEAR · ${this.activeVariant.name} Defeated! Citizens returning to plaza.`;
+    this.bannerText = `DUEL WON · ${this.activeVariant.name} Felled! Citizens returning to plaza.`;
 
-    // Dramatic 22-shard crimson/gold shatter burst + double shockwave ring
+    // Dramatic 26-shard crimson/gold shatter burst + double shockwave ring
     const burstOrigin = new THREE.Vector3(this.kaijuPos.x, this.kaijuPos.y + 3.2, this.kaijuPos.z);
-    for (let i = 0; i < 22; i++) {
-      const ang = (i / 22) * Math.PI * 2 + Math.random() * 0.3;
-      const spd = 6.5 + Math.random() * 6.5;
+    for (let i = 0; i < 26; i++) {
+      const ang = (i / 26) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 6.5 + Math.random() * 6.8;
       const geo = new THREE.OctahedronGeometry(0.18 + Math.random() * 0.14, 0);
       const mat = new THREE.MeshBasicMaterial({
         color: i % 2 === 0 ? '#ffd76e' : this.activeVariant.glowHex,
@@ -426,11 +451,11 @@ export class KaijuEventController {
       const m = new THREE.Mesh(geo, mat);
       m.position.copy(burstOrigin);
       this.scene.add(m);
-      const vel = new THREE.Vector3(Math.cos(ang) * spd, 4.5 + Math.random() * 5.5, Math.sin(ang) * spd);
+      const vel = new THREE.Vector3(Math.cos(ang) * spd, 4.5 + Math.random() * 5.8, Math.sin(ang) * spd);
       this.effects.push({
         mesh: m,
-        ttl: 0.9,
-        maxTtl: 0.9,
+        ttl: 0.95,
+        maxTtl: 0.95,
         update: (p, dt) => {
           vel.y -= 9.5 * dt;
           m.position.addScaledVector(vel, dt);
@@ -444,10 +469,13 @@ export class KaijuEventController {
       });
     }
 
-    this.spawnExpandingRing(this.kaijuPos.clone().setY(0.15), '#ffd978', 16.0, 0.72);
-    this.cb.onShake(0.55);
-    this.cb.onStylePoints(1400, 'KAIJU SLAYER!');
-    this.cb.onKaijuDefeated(this.activeVariant.name, 250, 280);
+    this.spawnExpandingRing(this.kaijuPos.clone().setY(0.15), '#ffd978', 17.5, 0.78);
+    this.spawnExpandingRing(this.kaijuPos.clone().setY(0.24), this.activeVariant.glowHex, 12.5, 0.56);
+    this.cb.onShake(0.58);
+    this.cb.onStylePoints(1400, 'KAIJU DUELIST!');
+    this.cb.onKaijuDefeated(this.activeVariant.name, 260, 190);
+    this.cb.onKaijuDefeatedCutscene?.(this.activeVariant.name, this.defeatedCount);
+    this.onKaijuDefeated?.(this.activeVariant.name, this.defeatedCount);
   }
 
   private spawnExpandingRing(center: THREE.Vector3, colHex: string, maxScale: number, duration: number): void {
@@ -508,53 +536,28 @@ export class KaijuEventController {
     let slotIdx = 0;
     for (const npc of this.npcs) {
       if (npc === this.defenderNpc) {
-        // Vanguard Defender Ally moves to flank position 7.5m from Kaiju & fires plasma bolts!
-        const toShelter = this.evacPos.clone().sub(this.kaijuPos).setY(0);
-        const dir = toShelter.lengthSq() > 0.1 ? toShelter.normalize() : new THREE.Vector3(0, 0, -1);
-        const flankTarget = new THREE.Vector3(
-          this.kaijuPos.x + dir.x * 7.6 + dir.z * 2.8,
+        // Vanguard Defender guards the Emerald Shelter perimeter so Kimuki fights a focused solitary 1v1 duel!
+        const toKaiju = this.kaijuPos.clone().sub(this.evacPos).setY(0);
+        const dir = toKaiju.lengthSq() > 0.1 ? toKaiju.normalize() : new THREE.Vector3(0, 0, 1);
+        const guardTarget = new THREE.Vector3(
+          this.evacPos.x + dir.x * 3.9,
           0,
-          this.kaijuPos.z + dir.z * 7.6 - dir.x * 2.8
+          this.evacPos.z + dir.z * 3.9
         );
         const cx = npc.group.position.x;
         const cz = npc.group.position.z;
-        const dx = flankTarget.x - cx;
-        const dz = flankTarget.z - cz;
+        const dx = guardTarget.x - cx;
+        const dz = guardTarget.z - cz;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.65) {
-          const spd = 6.2;
+        if (dist > 0.55) {
+          const spd = 6.0;
           const nx = cx + (dx / dist) * spd * dt;
           const nz = cz + (dz / dist) * spd * dt;
           const ny = this.world.getGroundHeight(nx, nz, npc.group.position.y);
           npc.group.position.set(nx, ny, nz);
           npc.group.rotation.y = Math.atan2(dx, dz);
         } else {
-          // Face the Kaiju and fire supportive plasma bolts during active battle
           npc.group.rotation.y = Math.atan2(this.kaijuPos.x - cx, this.kaijuPos.z - cz);
-          if (this.phase === 'active') {
-            this.allyShotCooldown -= dt;
-            if (this.allyShotCooldown <= 0) {
-              this.allyShotCooldown = 2.3;
-              const muzzle = new THREE.Vector3(cx, npc.group.position.y + 1.25, cz);
-              const aim = new THREE.Vector3(this.kaijuPos.x, this.kaijuPos.y + 3.2, this.kaijuPos.z)
-                .sub(muzzle)
-                .normalize();
-              const mesh = new THREE.Mesh(
-                new THREE.SphereGeometry(0.18, 8, 8),
-                new THREE.MeshBasicMaterial({ color: '#78f9ff' })
-              );
-              mesh.position.copy(muzzle);
-              this.scene.add(mesh);
-              this.orbs.push({
-                mesh,
-                pos: muzzle,
-                vel: aim.multiplyScalar(21.0),
-                fromAlly: true,
-                damage: 12,
-                ttl: 1.5,
-              });
-            }
-          }
         }
         continue;
       }
@@ -679,57 +682,95 @@ export class KaijuEventController {
         this.kaijuGroup.rotation.y += diff * Math.min(1, 2.4 * dt);
       }
       this.kaijuTailPivot.rotation.y = Math.sin(elapsed * 2.4) * 0.34;
-      this.kaijuArmL.rotation.x = Math.sin(elapsed * 2.2) * 0.28 - 0.15;
-      this.kaijuArmR.rotation.x = -Math.sin(elapsed * 2.2) * 0.28 - 0.15;
-      this.kaijuRingOuter.rotation.z += dt * 1.1;
-      this.kaijuRingInner.rotation.z -= dt * 1.5;
-      this.kaijuCore.scale.setScalar(0.95 + Math.sin(elapsed * 3.8) * 0.1);
+      if (this.slamTelegraph) {
+        // Dramatic overhead arm-raise telegraph before Seismic Slam!
+        const slamProg = 1 - Math.max(0, this.slamTelegraph.timer) / this.slamTelegraph.duration;
+        const raiseX = -0.25 - Math.sin(Math.min(1, slamProg) * Math.PI * 0.65) * 1.95;
+        this.kaijuArmL.rotation.x = raiseX;
+        this.kaijuArmR.rotation.x = raiseX;
+        this.kaijuGlowMat.emissiveIntensity = 3.2 + slamProg * 1.8;
+      } else {
+        this.kaijuArmL.rotation.x = Math.sin(elapsed * 2.2) * 0.28 - 0.15;
+        this.kaijuArmR.rotation.x = -Math.sin(elapsed * 2.2) * 0.28 - 0.15;
+      }
+      this.kaijuRingOuter.rotation.z += dt * (this.slamTelegraph ? 2.4 : 1.1);
+      this.kaijuRingInner.rotation.z -= dt * (this.volleyTelegraph ? 3.2 : 1.5);
+      this.kaijuCore.scale.setScalar(
+        (this.volleyTelegraph ? 1.22 : 0.95) + Math.sin(elapsed * (this.volleyTelegraph ? 14.0 : 3.8)) * 0.12
+      );
 
-      // Seismic Slam with 1.25s warning ring (jumpable!)
+      // Seismic Slam with clear 1.35s dual-ring telegraph (exact danger perimeter + filling ring; jumpable!)
       if (this.slamTelegraph) {
         this.slamTelegraph.timer -= dt;
-        const p = 1 - Math.max(0, this.slamTelegraph.timer) / 1.25;
-        this.slamTelegraph.ring.scale.setScalar(1 + p * 8.8);
+        const p = 1 - Math.max(0, this.slamTelegraph.timer) / this.slamTelegraph.duration;
+        this.slamTelegraph.innerRing.scale.setScalar(0.8 + p * 8.4);
+        (this.slamTelegraph.outerRing.material as THREE.MeshBasicMaterial).opacity =
+          0.45 + Math.sin(elapsed * 18) * 0.25;
         if (this.slamTelegraph.timer <= 0) {
-          this.scene.remove(this.slamTelegraph.ring);
-          this.slamTelegraph.ring.geometry.dispose();
-          (this.slamTelegraph.ring.material as THREE.Material).dispose();
+          this.scene.remove(this.slamTelegraph.innerRing, this.slamTelegraph.outerRing);
+          this.slamTelegraph.innerRing.geometry.dispose();
+          (this.slamTelegraph.innerRing.material as THREE.Material).dispose();
+          this.slamTelegraph.outerRing.geometry.dispose();
+          (this.slamTelegraph.outerRing.material as THREE.Material).dispose();
           this.slamTelegraph = null;
-          this.spawnExpandingRing(this.kaijuPos.clone().setY(0.18), '#ff3858', 11.5, 0.45);
-          this.cb.onShake(0.38);
-          if (playerPos.y < this.kaijuPos.y + 1.05 && distP < 9.5) {
+          this.kaijuGlowMat.emissiveIntensity = 2.5;
+          this.spawnExpandingRing(this.kaijuPos.clone().setY(0.18), '#ff3858', 11.8, 0.48);
+          this.cb.onShake(0.42);
+          if (playerPos.y < this.kaijuPos.y + 1.05 && distP < 9.2) {
             this.cb.onDamagePlayer(18);
           }
         }
-      } else if (playerPos.y < 10.0 && distP < 17.0) {
+      } else if (!this.volleyTelegraph && playerPos.y < 10.0 && distP < 16.5) {
         this.kaijuSlamCooldown -= dt;
         if (this.kaijuSlamCooldown <= 0) {
-          this.kaijuSlamCooldown = 6.5;
-          const ringGeo = new THREE.RingGeometry(0.95, 1.18, 32);
-          const ringMat = new THREE.MeshBasicMaterial({
-            color: '#ff2442',
+          this.kaijuSlamCooldown = 6.8;
+          const innerGeo = new THREE.RingGeometry(0.92, 1.15, 36);
+          const innerMat = new THREE.MeshBasicMaterial({
+            color: '#ff2848',
             transparent: true,
-            opacity: 0.78,
+            opacity: 0.82,
             side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
             depthWrite: false,
           });
-          const ring = new THREE.Mesh(ringGeo, ringMat);
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.set(this.kaijuPos.x, this.kaijuPos.y + 0.12, this.kaijuPos.z);
-          this.scene.add(ring);
-          this.slamTelegraph = { ring, timer: 1.25 };
+          const innerRing = new THREE.Mesh(innerGeo, innerMat);
+          innerRing.rotation.x = -Math.PI / 2;
+          innerRing.position.set(this.kaijuPos.x, this.kaijuPos.y + 0.12, this.kaijuPos.z);
+
+          const outerGeo = new THREE.RingGeometry(8.95, 9.3, 48);
+          const outerMat = new THREE.MeshBasicMaterial({
+            color: '#ff6a7e',
+            transparent: true,
+            opacity: 0.65,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const outerRing = new THREE.Mesh(outerGeo, outerMat);
+          outerRing.rotation.x = -Math.PI / 2;
+          outerRing.position.set(this.kaijuPos.x, this.kaijuPos.y + 0.11, this.kaijuPos.z);
+
+          this.scene.add(innerRing, outerRing);
+          this.slamTelegraph = { innerRing, outerRing, timer: 1.35, duration: 1.35 };
         }
       }
 
-      // Kaiju Plasma Volley (deflectable by Psychic Wind Walls!)
-      if (playerPos.y < 10.0 && distP < 32.0) {
-        this.kaijuVolleyCooldown -= dt;
-        if (this.kaijuVolleyCooldown <= 0) {
-          this.kaijuVolleyCooldown = 3.6;
+      // Focused Kaiju Plasma Orb with 0.65s glowing chest charge telegraph (deflectable by Wind Walls!)
+      if (this.volleyTelegraph) {
+        this.volleyTelegraph.timer -= dt;
+        const vp = 1 - Math.max(0, this.volleyTelegraph.timer) / this.volleyTelegraph.duration;
+        this.volleyTelegraph.halo.scale.setScalar(1.8 - vp * 1.15);
+        this.volleyTelegraph.halo.rotation.z += dt * 7.5;
+        if (this.volleyTelegraph.timer <= 0) {
+          this.scene.remove(this.volleyTelegraph.halo);
+          this.volleyTelegraph.halo.geometry.dispose();
+          (this.volleyTelegraph.halo.material as THREE.Material).dispose();
+          this.volleyTelegraph = null;
+
           const origin = new THREE.Vector3(this.kaijuPos.x, this.kaijuPos.y + 4.2, this.kaijuPos.z);
           const aim = playerPos.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(origin).normalize();
           const mesh = new THREE.Mesh(
-            new THREE.SphereGeometry(0.38, 10, 10),
+            new THREE.SphereGeometry(0.4, 10, 10),
             new THREE.MeshBasicMaterial({ color: this.activeVariant.glowHex })
           );
           mesh.position.copy(origin);
@@ -737,18 +778,36 @@ export class KaijuEventController {
           this.orbs.push({
             mesh,
             pos: origin,
-            vel: aim.multiplyScalar(15.5),
+            vel: aim.multiplyScalar(15.2),
             fromAlly: false,
             damage: 14,
             ttl: 3.4,
           });
+        }
+      } else if (!this.slamTelegraph && playerPos.y < 10.0 && distP < 32.0) {
+        this.kaijuVolleyCooldown -= dt;
+        if (this.kaijuVolleyCooldown <= 0) {
+          this.kaijuVolleyCooldown = 3.9;
+          const haloGeo = new THREE.TorusGeometry(0.85, 0.08, 8, 24);
+          const haloMat = new THREE.MeshBasicMaterial({
+            color: this.activeVariant.glowHex,
+            transparent: true,
+            opacity: 0.92,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const halo = new THREE.Mesh(haloGeo, haloMat);
+          halo.position.set(this.kaijuPos.x, this.kaijuPos.y + 4.2, this.kaijuPos.z);
+          halo.lookAt(playerPos.x, playerPos.y + 1.1, playerPos.z);
+          this.scene.add(halo);
+          this.volleyTelegraph = { halo, timer: 0.65, duration: 0.65 };
         }
       }
     } else if (this.phase === 'cleared') {
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
         this.phase = 'calm';
-        this.phaseTimer = 150.0;
+        this.phaseTimer = this.rollCalmInterval();
         this.bannerText = '';
         this.releaseEvacuees();
       }
@@ -764,7 +823,8 @@ export class KaijuEventController {
 
       if (o.fromAlly) {
         if (this.phase === 'active' && o.pos.distanceTo(this.kaijuPos.clone().setY(3.2)) < 2.8) {
-          this.damageKaiju(o.damage, this.defenderNpc?.name ?? 'Ally');
+          this.hitFlashTimer = 0.22;
+          this.damageKaiju(o.damage, 'DEFLECT COUNTER!');
           remove = true;
         }
       } else {
@@ -773,13 +833,15 @@ export class KaijuEventController {
         if (distShelter < 3.85 && o.pos.y < 4.5) {
           this.spawnExpandingRing(o.pos.clone().setY(1.2), '#5effb8', 1.4, 0.25);
           remove = true;
-        } else if (windWallsActive && dPlayer < 2.65) {
+        } else if (windWallsActive && dPlayer < 2.75) {
           o.fromAlly = true;
-          o.vel.copy(this.kaijuPos.clone().setY(3.5).sub(o.pos).normalize().multiplyScalar(24.0));
-          o.damage = 95;
+          o.vel.copy(this.kaijuPos.clone().setY(3.5).sub(o.pos).normalize().multiplyScalar(25.5));
+          o.damage = 115;
           (o.mesh.material as THREE.MeshBasicMaterial).color.set('#63ffea');
-          this.cb.onStylePoints(420, 'Kaiju Orb Deflect!');
-          this.cb.onShake(0.22);
+          this.spawnExpandingRing(o.pos.clone(), '#63ffea', 2.4, 0.28);
+          this.cb.onDamageEvent(o.pos.clone(), 0, 'KAIJU DEFLECT!');
+          this.cb.onStylePoints(480, 'Kaiju Orb Deflect!');
+          this.cb.onShake(0.26);
         } else if (dPlayer < 0.95) {
           this.cb.onDamagePlayer(o.damage);
           remove = true;

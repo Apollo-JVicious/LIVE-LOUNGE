@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import type { MonsterArchetype, MonsterHUDTarget } from '../types.ts';
+import { getUnlockedSwordsForLevel } from './StoryCampaign.ts';
+
+export { getUnlockedSwordsForLevel };
+
+const MAX_ACTIVE_DUELISTS = 2;
 
 export interface SlashExecutionResult {
   didSlash: boolean;
@@ -27,8 +32,11 @@ interface MonsterActor {
   respawnTimer: number;
   attackCooldown: number;
   telegraphTimer: number;
+  windupTimer: number;
   staggerTimer: number;
   hitFlashTimer: number;
+  isActiveDuelist: boolean;
+  circleDir: 1 | -1;
   baseScale: number;
   mesh: THREE.Group;
   phase: number;
@@ -799,8 +807,11 @@ export class CombatAndMonstersController {
         respawnTimer: 0,
         attackCooldown: 1.5,
         telegraphTimer: 0,
+        windupTimer: 0,
         staggerTimer: 0,
         hitFlashTimer: 0,
+        isActiveDuelist: false,
+        circleDir: idx % 2 === 0 ? 1 : -1,
         baseScale: 1,
         mesh,
         phase: idx * 0.9,
@@ -881,7 +892,9 @@ export class CombatAndMonstersController {
         ? 'MONSTER TARGET · STAGGER'
         : closest.telegraphTimer > 0
           ? 'MONSTER TARGET · TELEGRAPH'
-          : 'MONSTER TARGET · AGGRO';
+          : closest.isActiveDuelist
+            ? 'MONSTER TARGET · DUELING'
+            : 'MONSTER TARGET · CIRCLING';
 
     return {
       name: `${closest.name.replace(/ #\d+/, '')} · ${closest.district} · ${Math.round(closest.hp)}/${closest.maxHp} HP`,
@@ -929,10 +942,11 @@ export class CombatAndMonstersController {
   }
 
   public getSlashArtName(): string {
-    if (this.playerLevel >= 5) return 'Tri-Blade Sovereign';
-    if (this.playerLevel >= 4) return 'Dual Harmonic';
-    if (this.playerLevel >= 3) return 'Tempest Mastery';
-    if (this.playerLevel >= 2) return 'Astral Katana · Double';
+    if (this.playerLevel >= 8) return 'Tri-Blade Sovereign';
+    if (this.playerLevel >= 5) return 'Dual-Wield Earned';
+    if (this.playerLevel >= 4) return 'Resonance Overdrive';
+    if (this.playerLevel >= 3) return 'Astral Wave Mastery';
+    if (this.playerLevel >= 2) return 'Astral Katana';
     return 'Psychic Remote';
   }
 
@@ -964,10 +978,41 @@ export class CombatAndMonstersController {
     return Math.round(this.playerHp - before);
   }
 
+  private triggerHitstop(durationSec: number): void {
+    this.hitstopTimer = Math.max(this.hitstopTimer, durationSec);
+  }
+
+  private emitCombatHit(baseResonance: number): void {
+    // Lv.3 Astral Wave Mastery grants +30% faster Spirit Resonance gain
+    const mult = this.playerLevel >= 3 ? 1.3 : 1.0;
+    this.onCombatHit?.(Math.round(baseResonance * mult));
+  }
+
+  private rollSlashStrike(baseDmg: number, isFinisher: boolean): { dmg: number; isCrit: boolean; label?: string } {
+    const overdrive = this.playerLevel >= 4;
+    let dmg = isFinisher && overdrive ? Math.round(baseDmg * 1.2) : baseDmg;
+    const critChance = isFinisher
+      ? overdrive
+        ? this.streak >= 3
+          ? 1.0
+          : 0.52
+        : 0.32
+      : overdrive
+        ? 0.24
+        : 0.14;
+    const isCrit = Math.random() < critChance;
+    if (isCrit) {
+      // Lv.4 Resonance Overdrive adds +20% extra crit/finisher punch
+      dmg = Math.round(dmg * (overdrive ? 1.65 : 1.4));
+      return { dmg, isCrit: true, label: overdrive ? 'OVERDRIVE CRIT!' : 'CRIT!' };
+    }
+    return { dmg, isCrit: false };
+  }
+
   public consumeTimeScale(realDt: number): number {
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
-      return 0.2;
+      return 0.14;
     }
     return 1.0;
   }
@@ -1061,22 +1106,38 @@ export class CombatAndMonstersController {
     wave.rotation.z = this.slashTilt * 0.45;
     this.scene.add(wave);
 
-    // Rebalanced tactical base slash damage (no OP Lv.1 one-shots; Lv.2 unlocks Double Slash)
-    const dmg = nextStage === 1 ? 10 : nextStage === 2 ? 14 : 22;
+    // Rebalanced tactical base slash damage + Lv.3 Wave Reach (+15%) + Lv.4 Resonance Overdrive Crits (+20%)
+    const baseDmg = nextStage === 1 ? 10 : nextStage === 2 ? 14 : 22;
+    const strike = this.rollSlashStrike(baseDmg, nextStage === 3);
+    const dmg = strike.dmg;
+    const reachMult = this.playerLevel >= 3 ? 1.15 : 1.0;
     const hitSet = new Set<string>();
-    const cleaveRange = nextStage === 3 ? 5.6 : 4.5;
+    const cleaveRange = (nextStage === 3 ? 5.6 : 4.5) * reachMult;
     const minDot = nextStage === 3 ? -1.0 : 0.18;
-    const cleave = this.damageInCone(playerPos, dir, cleaveRange, dmg, minDot, hitSet);
+    const cleave = this.damageInCone(
+      playerPos,
+      dir,
+      cleaveRange,
+      dmg,
+      minDot,
+      hitSet,
+      strike.isCrit,
+      strike.label,
+      nextStage === 3 || strike.isCrit ? 11.2 : 7.4
+    );
     if (cleave.hits) this.landedSwing(hitSet);
 
+    const waveSpd = (nextStage === 3 ? 27.0 : 24.0) * (this.playerLevel >= 3 ? 1.08 : 1.0);
+    const waveTtl = 0.78 * (this.playerLevel >= 3 ? 1.12 : 1.0);
     this.projectiles.push({
       mesh: wave,
       pos: wave.position.clone(),
-      vel: dir.clone().multiplyScalar(nextStage === 3 ? 27.0 : 24.0),
+      vel: dir.clone().multiplyScalar(waveSpd),
       fromEnemy: false,
       damage: dmg,
-      ttl: 0.78,
-      maxTtl: 0.78,
+      ttl: waveTtl,
+      maxTtl: waveTtl,
+      label: strike.isCrit ? strike.label : undefined,
       hitSet,
     });
 
@@ -1094,20 +1155,21 @@ export class CombatAndMonstersController {
       doubleWave.rotation.y = crossYaw;
       doubleWave.rotation.z = -this.slashTilt * 0.58;
       this.scene.add(doubleWave);
+      const doubleTtl = 0.72 * (this.playerLevel >= 3 ? 1.12 : 1.0);
       this.projectiles.push({
         mesh: doubleWave,
         pos: doubleWave.position.clone(),
-        vel: crossDir.multiplyScalar(25.5),
+        vel: crossDir.multiplyScalar(25.5 * (this.playerLevel >= 3 ? 1.08 : 1.0)),
         fromEnemy: false,
-        damage: Math.max(5, Math.round(dmg * 0.45)),
-        ttl: 0.72,
-        maxTtl: 0.72,
+        damage: Math.max(5, Math.round(baseDmg * (this.playerLevel >= 4 && nextStage === 3 ? 0.54 : 0.45))),
+        ttl: doubleTtl,
+        maxTtl: doubleTtl,
         label: 'Double Slash',
         hitSet: new Set<string>(),
       });
     }
 
-    // Unlocked extra floating swords (2..3 at Lv.4 / Lv.5) fire fanned spectral wind blades!
+    // Unlocked extra floating swords (2⚔ at Lv.5 Dual-Wield, 3⚔ MAX at Lv.8 Tri-Blade Sovereign)
     const extraCount = Math.max(0, this.liveBlades - 1);
     for (let i = 1; i <= extraCount; i++) {
       const sign = i % 2 === 1 ? 1 : -1;
@@ -1124,15 +1186,16 @@ export class CombatAndMonstersController {
       extraWave.rotation.y = fanYaw;
       extraWave.rotation.z = this.slashTilt * 0.35 * sign;
       this.scene.add(extraWave);
+      const extraTtl = 0.70 * (this.playerLevel >= 3 ? 1.12 : 1.0);
       this.projectiles.push({
         mesh: extraWave,
         pos: extraWave.position.clone(),
-        vel: fanDir.multiplyScalar(26.0),
+        vel: fanDir.multiplyScalar(26.0 * (this.playerLevel >= 3 ? 1.08 : 1.0)),
         fromEnemy: false,
-        damage: Math.max(5, Math.round(dmg * 0.35)),
-        ttl: 0.70,
-        maxTtl: 0.70,
-        label: 'Phantom Blade',
+        damage: Math.max(5, Math.round(baseDmg * (this.playerLevel >= 4 && nextStage === 3 ? 0.42 : 0.35))),
+        ttl: extraTtl,
+        maxTtl: extraTtl,
+        label: this.liveBlades >= 3 ? 'Tri-Echo Blade' : 'Twin Blade',
         hitSet: new Set<string>(),
       });
     }
@@ -1156,12 +1219,17 @@ export class CombatAndMonstersController {
           ? ' · Double'
           : '';
     const stageName = `${baseName}${artSuffix}`;
-    this.addStyle(cleave.hits > 0 ? 180 + cleave.kills * 160 : 55, stageName);
+    this.addStyle(
+      cleave.hits > 0 ? 180 + cleave.kills * 160 + (strike.isCrit ? 90 : 0) : 55,
+      strike.isCrit && cleave.hits > 0 ? `${stageName} · CRIT!` : stageName
+    );
     if (cleave.hits > 0) {
-      this.hitstopTimer = cleave.kills > 0 || nextStage === 3 ? 0.062 : 0.036;
-      this.onShake(cleave.kills > 0 ? 0.26 : nextStage === 3 ? 0.22 : 0.14);
+      // Crisp 26-48ms hitstop & tactile micro-shake scaled by hit/crit/kill weight
+      const hs = cleave.kills > 0 ? 0.048 : strike.isCrit || nextStage === 3 ? 0.036 : 0.026;
+      this.triggerHitstop(hs);
+      this.onShake(cleave.kills > 0 ? 0.28 : strike.isCrit || nextStage === 3 ? 0.21 : 0.13);
     } else {
-      this.onShake(nextStage === 3 ? 0.11 : 0.06);
+      this.onShake(nextStage === 3 ? 0.085 : 0.045);
     }
 
     // Subtle magnet gap-close step toward target along slash vector
@@ -1225,7 +1293,8 @@ export class CombatAndMonstersController {
   }
 
   private spawnSlashRibbon(playerPos: THREE.Vector3, aimYaw: number, stage: 1 | 2 | 3): void {
-    const outerR = stage === 3 ? 2.65 : 2.25;
+    const reachScale = this.playerLevel >= 3 ? 1.12 : 1.0;
+    const outerR = (stage === 3 ? 2.65 : 2.25) * reachScale;
     const innerR = 0.88;
     const arcSpan = stage === 3 ? Math.PI * 1.9 : Math.PI * 0.96;
     const geo = new THREE.RingGeometry(innerR, outerR, 30, 1, 0, arcSpan);
@@ -1849,7 +1918,10 @@ export class CombatAndMonstersController {
     range: number,
     dmg: number,
     minDot = 0.2,
-    hitSet?: Set<string>
+    hitSet?: Set<string>,
+    isCrit = false,
+    label?: string,
+    knockStrength = 7.4
   ): { hits: number; kills: number } {
     let hits = 0;
     let kills = 0;
@@ -1860,14 +1932,14 @@ export class CombatAndMonstersController {
       const dist = toM.length();
       if (dist <= range && (dist < 1.35 || toM.normalize().dot(dir) >= minDot)) {
         hitSet?.add(m.id);
-        const killed = this.damageMonster(m, dmg, dir.clone().multiplyScalar(6.5));
+        const killed = this.damageMonster(m, dmg, dir.clone().multiplyScalar(knockStrength), label, isCrit);
         hits++;
         if (killed) kills++;
       }
     }
     if (this.bossAlive && this.bossSpawn.distanceTo(origin) <= range + 2.2) {
       hitSet?.add('__boss__');
-      const killed = this.damageBoss(dmg);
+      const killed = this.damageBoss(dmg, label, isCrit);
       hits++;
       if (killed) kills++;
     }
@@ -1876,11 +1948,11 @@ export class CombatAndMonstersController {
     if (extPos && extPos.distanceTo(origin) <= range + extR) {
       hitSet?.add('__ext_kaiju__');
       const scaled = Math.max(1, Math.round(dmg * this.damageMultiplier * (this.auraEmpower ? 1.25 : 1.0)));
-      const killed = this.externalBossHook!.damage(scaled);
+      const killed = this.externalBossHook!.damage(scaled, label);
       this.spawnHitCrossVfx(
         new THREE.Vector3(extPos.x, extPos.y + 3.0, extPos.z),
-        killed,
-        '#9ff8ff'
+        killed || isCrit,
+        isCrit ? '#ffe27a' : '#9ff8ff'
       );
       hits++;
       if (killed) kills++;
@@ -1935,25 +2007,73 @@ export class CombatAndMonstersController {
     });
   }
 
-  private damageMonster(m: MonsterActor, dmg: number, knock: THREE.Vector3, label?: string): boolean {
+  private damageMonster(
+    m: MonsterActor,
+    dmg: number,
+    knock: THREE.Vector3,
+    label?: string,
+    isCrit = false
+  ): boolean {
     if (!m.alive) return false;
-    const scaledDmg = Math.max(1, Math.round(dmg * this.damageMultiplier * (this.auraEmpower ? 1.25 : 1.0)));
+    const isPassive = Boolean(label && (label.includes('Orbit') || label.includes('Static')));
+    const interrupted = !isPassive && m.windupTimer > 0;
+    const critHit = isCrit || Boolean(label && label.toUpperCase().includes('CRIT'));
+    const interruptMult = interrupted ? 1.2 : 1.0;
+    const scaledDmg = Math.max(
+      1,
+      Math.round(dmg * this.damageMultiplier * (this.auraEmpower ? 1.25 : 1.0) * interruptMult)
+    );
     m.hp = Math.max(0, m.hp - scaledDmg);
-    m.vel.add(knock);
-    m.staggerTimer = Math.max(m.staggerTimer, 0.48);
-    m.hitFlashTimer = 0.11;
+
+    // Tactile knockback impulse on stagger (heavier poise on Basalt Golem)
+    const poise = m.archetype === 'basalt_golem' ? 0.58 : m.archetype === 'tempest_wisp' ? 1.12 : 1.0;
+    const knockBoost = interrupted ? 1.35 : critHit ? 1.22 : 1.0;
+    m.vel.addScaledVector(knock, poise * knockBoost);
+    m.staggerTimer = Math.max(m.staggerTimer, interrupted ? 0.78 : critHit ? 0.62 : 0.48);
+    m.hitFlashTimer = critHit || interrupted ? 0.13 : 0.11;
+    if (interrupted) {
+      m.windupTimer = 0;
+      m.telegraphTimer = 0;
+      m.attackCooldown = Math.max(m.attackCooldown, 1.65);
+      this.addStyle(240, 'Counter Interrupt!');
+    }
+
+    const displayLabel = interrupted && !label ? 'COUNTER!' : label;
     const hitWorld = new THREE.Vector3(m.pos.x, m.spawn.y + 1.15, m.pos.z);
-    this.onDamageEvent?.(new THREE.Vector3(m.pos.x, m.spawn.y + 1.55, m.pos.z), scaledDmg, label);
-    this.onCombatHit?.(label?.includes('Orbit') ? 4 : 9);
+    this.onDamageEvent?.(new THREE.Vector3(m.pos.x, m.spawn.y + 1.55, m.pos.z), scaledDmg, displayLabel);
+    this.emitCombatHit(isPassive ? 4 : interrupted ? 13 : 9);
     const killed = m.hp <= 0;
-    const sparkHex = label?.includes('Orbit') ? '#72f6ff' : '#9ff8ff';
-    this.spawnHitCrossVfx(hitWorld, killed, sparkHex);
+    const sparkHex = interrupted
+      ? '#ff85b3'
+      : critHit
+        ? '#ffe27a'
+        : isPassive
+          ? '#72f6ff'
+          : '#9ff8ff';
+    this.spawnHitCrossVfx(hitWorld, killed || critHit, sparkHex);
+
+    if (!isPassive) {
+      if (killed) {
+        this.triggerHitstop(0.046);
+        this.onShake(0.24);
+      } else if (critHit || interrupted) {
+        this.triggerHitstop(0.034);
+        this.onShake(0.17);
+      } else {
+        this.triggerHitstop(0.025);
+        this.onShake(0.08);
+      }
+    }
+
     if (killed) {
       m.alive = false;
+      m.windupTimer = 0;
+      m.telegraphTimer = 0;
+      m.isActiveDuelist = false;
       m.mesh.visible = false;
       m.mesh.scale.setScalar(m.baseScale);
       this.applyMeshHitTint(m.mesh, false);
-      m.respawnTimer = 24.0;
+      m.respawnTimer = 26.0;
       this.slainCount += 1;
       this.onReward(m.rewardSparks, `Defeated ${m.name}! +${m.rewardSparks}✦`);
       this.onMonsterSlain?.(m.archetype, m.name, m.pos.clone());
@@ -1984,15 +2104,26 @@ export class CombatAndMonstersController {
     return killed;
   }
 
-  private damageBoss(dmg: number, label?: string): boolean {
+  private damageBoss(dmg: number, label?: string, isCrit = false): boolean {
     if (!this.bossAlive) return false;
+    const isPassive = Boolean(label && (label.includes('Orbit') || label.includes('Static')));
+    const critHit = isCrit || Boolean(label && label.toUpperCase().includes('CRIT'));
     const scaledDmg = Math.max(1, Math.round(dmg * this.damageMultiplier * (this.auraEmpower ? 1.25 : 1.0)));
     this.bossHp = Math.max(0, this.bossHp - scaledDmg);
     const hitPos = new THREE.Vector3(this.bossSpawn.x, this.bossSpawn.y + 2.6, this.bossSpawn.z);
     this.onDamageEvent?.(new THREE.Vector3(this.bossSpawn.x, this.bossSpawn.y + 3.4, this.bossSpawn.z), scaledDmg, label);
-    this.onCombatHit?.(label?.includes('Orbit') ? 4 : 9);
+    this.emitCombatHit(isPassive ? 4 : 9);
     const killed = this.bossHp <= 0;
-    this.spawnHitCrossVfx(hitPos, killed, '#ffb678');
+    this.spawnHitCrossVfx(hitPos, killed || critHit, critHit ? '#ffe27a' : '#ffb678');
+    if (!isPassive) {
+      if (killed) {
+        this.triggerHitstop(0.048);
+        this.onShake(0.38);
+      } else if (critHit) {
+        this.triggerHitstop(0.036);
+        this.onShake(0.18);
+      }
+    }
     if (killed) {
       this.bossAlive = false;
       this.bossGroup.visible = false;
@@ -2324,13 +2455,37 @@ export class CombatAndMonstersController {
       }
     }
 
-    // 4. Monsters AI, Respawn & Enemy Bolts (deflectable by Wind Walls!)
+    // 4. Monsters AI (Intimate Duelist Cap = 2 active duelists; extras circle cautiously), Respawn & Enemy Bolts
+    const activeKaijuPos = this.externalBossHook?.getPos() ?? null;
+    const kaijuDuelActive = Boolean(activeKaijuPos && activeKaijuPos.distanceTo(playerPos) < 26.0);
+    const suppressAggro = playerSafe || this.chillMode || kaijuDuelActive;
+
+    const activeDuelistIds = new Set<string>();
+    if (!suppressAggro) {
+      const candidates: Array<{ m: MonsterActor; score: number }> = [];
+      for (const m of this.monsters) {
+        if (!m.alive) continue;
+        const dist = m.pos.distanceTo(playerPos);
+        if (dist < 15.5) {
+          // Small hysteresis keeps current duelists committed instead of flickering
+          candidates.push({ m, score: dist - (m.isActiveDuelist ? 1.8 : 0) });
+        }
+      }
+      candidates.sort((a, b) => a.score - b.score);
+      for (let i = 0; i < Math.min(MAX_ACTIVE_DUELISTS, candidates.length); i++) {
+        activeDuelistIds.add(candidates[i].m.id);
+      }
+    }
+
     for (const m of this.monsters) {
       if (!m.alive) {
         m.respawnTimer -= dt;
         if (m.respawnTimer <= 0) {
           m.alive = true;
           m.hp = m.maxHp;
+          m.windupTimer = 0;
+          m.telegraphTimer = 0;
+          m.isActiveDuelist = false;
           m.pos.copy(m.spawn);
           m.vel.set(0, 0, 0);
           m.mesh.position.copy(m.spawn);
@@ -2348,14 +2503,14 @@ export class CombatAndMonstersController {
           this.applyMeshHitTint(m.mesh, false);
           m.mesh.scale.setScalar(m.baseScale);
         } else {
-          const punch = 1 + (m.hitFlashTimer / 0.11) * 0.14;
+          const punch = 1 + (m.hitFlashTimer / 0.13) * 0.16;
           m.mesh.scale.set(punch, 1 - (punch - 1) * 0.7, punch);
         }
       }
 
       // Knockback velocity decay + Emerald Safe Zone sanctuary pushback
       m.pos.addScaledVector(m.vel, dt);
-      m.vel.multiplyScalar(Math.max(0, 1 - 6.5 * dt));
+      m.vel.multiplyScalar(Math.max(0, 1 - 6.8 * dt));
 
       const toSafeX = m.pos.x - this.safeZonePos.x;
       const toSafeZ = m.pos.z - this.safeZonePos.z;
@@ -2368,49 +2523,76 @@ export class CombatAndMonstersController {
       }
 
       const distToPlayer = m.pos.distanceTo(playerPos);
-      // Safe zones (Loft, Rooftop, Emerald Shelter) & Chill Mode suppress monster aggro
-      const suppressAggro = playerSafe || this.chillMode;
-      if (!suppressAggro && distToPlayer < 16.0 && m.staggerTimer <= 0) {
+      m.isActiveDuelist = activeDuelistIds.has(m.id);
+
+      if (!suppressAggro && distToPlayer < 15.5 && m.staggerTimer <= 0) {
         const toP = playerPos.clone().sub(m.pos);
         toP.y = 0;
         const d = toP.length();
         const dir = d > 0.01 ? toP.normalize() : new THREE.Vector3(0, 0, 1);
         m.mesh.rotation.y = Math.atan2(dir.x, dir.z);
 
-        const desiredRange = m.archetype === 'tempest_wisp' ? 7.5 : 2.1;
-        if (d > desiredRange) {
-          const spd = m.archetype === 'shadow_stalker' ? 3.8 : m.archetype === 'tempest_wisp' ? 3.2 : 2.2;
-          m.pos.addScaledVector(dir, spd * dt);
-        } else if (m.attackCooldown <= 0) {
-          if (m.archetype === 'tempest_wisp') {
-            // Fire Tempest Bolt (can be deflected by Wind Walls!)
-            const bolt = new THREE.Mesh(
-              new THREE.SphereGeometry(0.2, 8, 8),
-              new THREE.MeshBasicMaterial({ color: '#78d5ff' })
-            );
-            bolt.position.set(m.pos.x, m.pos.y + 1.35, m.pos.z);
-            this.scene.add(bolt);
-            const boltDir = playerPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(bolt.position).normalize();
-            this.projectiles.push({
-              mesh: bolt,
-              pos: bolt.position.clone(),
-              vel: boltDir.multiplyScalar(13.5),
-              fromEnemy: true,
-              damage: 14,
-              ttl: 3.0,
-              maxTtl: 3.0,
-            });
-            m.attackCooldown = 2.8;
-            m.telegraphTimer = 0.65;
-          } else {
-            // Melee strike
-            const dmg = m.archetype === 'basalt_golem' ? 18 : 10;
-            this.applyIncomingDamage(dmg);
-            m.attackCooldown = m.archetype === 'basalt_golem' ? 2.6 : 1.9;
-            m.telegraphTimer = 0.55;
+        if (m.isActiveDuelist) {
+          const desiredRange = m.archetype === 'tempest_wisp' ? 7.6 : 2.15;
+          if (m.windupTimer > 0) {
+            // Clear visual windup anticipation before strike lands (interruptible by slashing!)
+            m.windupTimer -= dt;
+            if (m.hitFlashTimer <= 0) {
+              const coil = 1 + Math.sin(elapsed * 26) * 0.06;
+              m.mesh.scale.set(m.baseScale * coil, m.baseScale * (2 - coil), m.baseScale * coil);
+            }
+            if (m.windupTimer <= 0) {
+              m.mesh.scale.setScalar(m.baseScale);
+              if (m.archetype === 'tempest_wisp') {
+                // Fire Tempest Bolt (can be deflected by Wind Walls!)
+                const bolt = new THREE.Mesh(
+                  new THREE.SphereGeometry(0.2, 8, 8),
+                  new THREE.MeshBasicMaterial({ color: '#78d5ff' })
+                );
+                bolt.position.set(m.pos.x, m.pos.y + 1.35, m.pos.z);
+                this.scene.add(bolt);
+                const boltDir = playerPos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(bolt.position).normalize();
+                this.projectiles.push({
+                  mesh: bolt,
+                  pos: bolt.position.clone(),
+                  vel: boltDir.multiplyScalar(13.5),
+                  fromEnemy: true,
+                  damage: 14,
+                  ttl: 3.0,
+                  maxTtl: 3.0,
+                });
+                m.attackCooldown = 2.9;
+              } else if (d <= desiredRange + 1.45) {
+                // Telegraphed melee strike lands if player didn't dodge or interrupt
+                const dmg = m.archetype === 'basalt_golem' ? 18 : 10;
+                this.applyIncomingDamage(dmg);
+                m.attackCooldown = m.archetype === 'basalt_golem' ? 2.8 : 2.1;
+              } else {
+                m.attackCooldown = 1.1;
+              }
+            }
+          } else if (d > desiredRange) {
+            const spd = m.archetype === 'shadow_stalker' ? 3.8 : m.archetype === 'tempest_wisp' ? 3.2 : 2.2;
+            m.pos.addScaledVector(dir, spd * dt);
+          } else if (m.attackCooldown <= 0) {
+            const windup =
+              m.archetype === 'basalt_golem' ? 0.68 : m.archetype === 'tempest_wisp' ? 0.56 : 0.48;
+            m.windupTimer = windup;
+            m.telegraphTimer = windup;
+          }
+        } else {
+          // Non-duelist nearby monsters hold perimeter & circle cautiously instead of dogpiling
+          m.windupTimer = 0;
+          const waitRadius = m.archetype === 'tempest_wisp' ? 9.4 : 7.8;
+          const tangent = new THREE.Vector3(-dir.z * m.circleDir, 0, dir.x * m.circleDir);
+          const radialAdjust = d < waitRadius - 0.8 ? -1.4 : d > waitRadius + 1.2 ? 1.2 : 0;
+          m.pos.addScaledVector(tangent, 1.85 * dt);
+          if (radialAdjust !== 0) {
+            m.pos.addScaledVector(dir, radialAdjust * dt);
           }
         }
       } else {
+        m.windupTimer = 0;
         // Gentle idle patrol around spawn
         m.pos.x = m.spawn.x + Math.sin(elapsed * 0.7 + m.phase) * 1.4;
         m.pos.z = m.spawn.z + Math.cos(elapsed * 0.6 + m.phase) * 1.4;
@@ -2487,17 +2669,21 @@ export class CombatAndMonstersController {
         if (distShelter < 3.85 && pr.pos.y < 4.5) {
           remove = true;
         } else if (this.windWallsActive && dPlayer < 2.35) {
-          // Deflect enemy bolt cleanly back with 42 damage!
+          // Deflect enemy bolt cleanly back with crisp hitstop, floating popup & 48 counter damage!
           pr.fromEnemy = false;
-          pr.vel.negate().multiplyScalar(1.65);
-          pr.damage = 42;
+          pr.vel.negate().multiplyScalar(1.72);
+          pr.damage = 48;
           pr.label = 'Wind Deflect!';
           pr.mesh.traverse((o) => {
             const mat = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
             if (mat && 'color' in mat) mat.color.set('#5effea');
           });
-          this.addStyle(420, 'Wind Deflect!');
-          this.onShake(0.18);
+          this.spawnHitCrossVfx(pr.pos.clone(), false, '#63ffea');
+          this.onDamageEvent?.(pr.pos.clone(), 0, 'PERFECT DEFLECT!');
+          this.emitCombatHit(10);
+          this.triggerHitstop(0.034);
+          this.addStyle(450, 'Wind Deflect!');
+          this.onShake(0.24);
         } else if (dPlayer < 0.75) {
           this.applyIncomingDamage(pr.damage);
           remove = true;

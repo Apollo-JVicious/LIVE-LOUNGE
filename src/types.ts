@@ -3,6 +3,8 @@ import { assetUrl } from './assetUrl.ts';
 
 export type ZoneId = 'loft' | 'rooftop' | 'street' | 'boulevard' | 'island' | 'dungeon';
 export type VibeId = 'golden_lounge' | 'lofi_chill' | 'midnight_vibe' | 'studio_focus';
+export type WeatherMode = 'auto' | 'rain' | 'storm' | 'snow' | 'clear';
+export type WeatherKind = 'clear' | 'rain' | 'storm' | 'snow';
 export type OutfitId = 'default' | 'knit' | 'studio';
 export type FramingId = 'wide' | 'full_body' | 'portrait' | 'closeup';
 export type InputMode = 'keyboard' | 'gamepad';
@@ -296,7 +298,11 @@ export type StoryCutsceneId =
   | 'ch3_bay'
   | 'ch4_golems'
   | 'ch5_titan'
-  | 'horde_clear';
+  | 'horde_clear'
+  | 'unlock_katana'
+  | 'unlock_dual_wield'
+  | 'kaiju_victory'
+  | 'mountain_snow';
 
 export interface CombatMasteryHudState {
   tier: number;

@@ -15,6 +15,7 @@ import {
 import { WorldMaterials } from './world/materials.ts';
 import { LightingVibesController } from './world/LightingVibes.ts';
 import { WorldBuilder } from './world/WorldBuilder.ts';
+import { WeatherSystem, type WeatherFrameState } from './world/WeatherSystem.ts';
 import { BETA_HAIR_MODE_META, KimukiAvatar } from './game/KimukiAvatar.ts';
 import { InputController, formatKeyCodeLabel } from './game/InputController.ts';
 import { PlayerController } from './game/PlayerController.ts';
@@ -39,6 +40,7 @@ export class KimukiThreeApp {
   public readonly mats: WorldMaterials;
   public readonly lighting: LightingVibesController;
   public readonly world: WorldBuilder;
+  public readonly weather: WeatherSystem;
   public readonly avatar: KimukiAvatar;
   public readonly player: PlayerController;
   public readonly combat: CombatAndMonstersController;
@@ -55,6 +57,7 @@ export class KimukiThreeApp {
   private kaijuSirenTimer = 0;
   private bookshelfIdx = 0;
   private plantWateredAt = 0;
+  private lastWeatherState: WeatherFrameState | null = null;
 
   private statusLine = 'Harbor Ward · Active Patrol';
   private toastText = 'Ch.1 Breach in Midtown Alley · Left-Click / [J] Slash · Right-Click Move';
@@ -96,6 +99,7 @@ export class KimukiThreeApp {
     this.lighting = new LightingVibesController(this.renderer, this.scene, this.camera);
     this.world = new WorldBuilder(this.mats);
     this.scene.add(this.world.group);
+    this.weather = new WeatherSystem(this.scene);
     this.lighting.bindOceanMaterial(this.world.oceanMat);
 
     setLoad(60, 'Spawning combat monsters, sailboat & sandbox builder...');
@@ -129,8 +133,27 @@ export class KimukiThreeApp {
       },
       onChapterCleared: (_chNum, chId) => {
         window.setTimeout(() => {
-          this.cutscenes.play(chId as StoryCutsceneId, this.getCutsceneContext(), false);
+          if (this.cutscenes.play(chId as StoryCutsceneId, this.getCutsceneContext(), false)) {
+            this.hud.setCutsceneActive(true);
+          }
         }, 420);
+      },
+      onUnlockMilestone: (milestone) => {
+        if (milestone === 'katana') {
+          window.setTimeout(() => {
+            if (this.cutscenes.play('unlock_katana', this.getCutsceneContext(), false)) {
+              this.hud.setCutsceneActive(true);
+            }
+          }, 360);
+        } else if (milestone === 'dual_wield') {
+          window.setTimeout(() => {
+            if (this.cutscenes.play('unlock_dual_wield', this.getCutsceneContext(), false)) {
+              this.hud.setCutsceneActive(true);
+            }
+          }, 360);
+        } else if (milestone === 'tri_blade') {
+          this.showToast('⚔⚔⚔ TRI-BLADE SOVEREIGN (3⚔ MAX) UNLOCKED!', 5.0);
+        }
       },
     });
     this.combat.setProgressionStats(
@@ -204,6 +227,15 @@ export class KimukiThreeApp {
         this.showToast(`ALL CLEAR · ${name} Defeated! +${sp}✦ · +${xp} XP`, 4.5);
         this.showReply(`Harbor secured! ${name} is down — all citizens returning safely from Emerald Shelter!`, 6.5);
       },
+      onKaijuDefeatedCutscene: () => {
+        if (!this.opening.isPlaying) {
+          window.setTimeout(() => {
+            if (this.cutscenes.play('kaiju_victory', this.getCutsceneContext(), false)) {
+              this.hud.setCutsceneActive(true);
+            }
+          }, 450);
+        }
+      },
       onReward: (sp, msg) => {
         this.sparks += sp;
         this.showToast(msg, 3.2);
@@ -261,6 +293,7 @@ export class KimukiThreeApp {
       },
       setVibe: (v) => this.setVibe(v),
       cycleVibe: () => this.cycleVibe(),
+      cycleWeather: () => this.cycleWeatherMode(),
       setOutfit: (o) => void this.setOutfit(o),
       setFraming: (f) => this.input.applyFraming(f),
       cycleWalkStyle: () => this.cycleWalkStyle(),
@@ -572,6 +605,18 @@ export class KimukiThreeApp {
     this.setVibe(next);
   }
 
+  public cycleWeatherMode(): void {
+    const mode = this.weather.cycleMode();
+    const labelMap: Record<typeof mode, string> = {
+      auto: 'Auto (Dynamic Rain + Mountain Snow)',
+      rain: 'Harbor Rain',
+      storm: 'Coastal Storm',
+      snow: 'Alpine Snowfall',
+      clear: 'Clear Skies',
+    };
+    this.showToast(`Weather: ${labelMap[mode]}`, 2.4);
+  }
+
   public async setOutfit(o: OutfitId): Promise<void> {
     this.showToast(`Switching outfit: ${o}...`, 1.5);
     await this.avatar.setOutfit(o);
@@ -843,6 +888,37 @@ export class KimukiThreeApp {
   }
 
   private async handleChat(msg: string): Promise<void> {
+    const lower = msg.trim().toLowerCase();
+    if (lower === 'rain' || lower.includes('make it rain') || lower === 'weather rain') {
+      this.weather.setMode('rain');
+      this.showToast('Weather: Harbor Rain', 2.4);
+      this.showReply('Harbor Rain rolling in over the bay — cozy if you watch from the Floor 5 window!', 5.0);
+      return;
+    }
+    if (lower === 'storm' || lower === 'thunder' || lower === 'weather storm') {
+      this.weather.setMode('storm');
+      this.showToast('Weather: Coastal Storm', 2.4);
+      this.showReply('Coastal Storm front active — distant thunder and slanted rain over Harbor Ward!', 5.0);
+      return;
+    }
+    if (lower === 'snow' || lower.includes('make it snow') || lower === 'weather snow') {
+      this.weather.setMode('snow');
+      this.showToast('Weather: Alpine Snowfall', 2.4);
+      this.showReply('Soft mountain snowfall drifting across Harbor Ward!', 5.0);
+      return;
+    }
+    if (lower === 'clear' || lower === 'sunny' || lower === 'weather clear') {
+      this.weather.setMode('clear');
+      this.showToast('Weather: Clear Skies', 2.4);
+      this.showReply('Skies cleared over Harbor Ward!', 4.5);
+      return;
+    }
+    if (lower === 'weather' || lower === 'weather auto') {
+      this.weather.setMode('auto');
+      this.showToast('Weather: Auto (Dynamic Rain + Mountain Snow)', 2.4);
+      this.showReply('Automated Harbor weather active — coastal showers cycle naturally, with snow near Obsidian Mountain!', 5.5);
+      return;
+    }
     this.showReply('Relaying to Vanguard comms...');
     const reply = await this.companion.askKimuki(msg);
     this.showReply(reply, 8.5);
@@ -1216,6 +1292,9 @@ export class KimukiThreeApp {
           ? (this.findNearestClickable(this.player.pos, 3.4)?.label ?? '')
           : '',
       slainCount: this.combat.slainCount,
+      weatherMode: this.weather.mode,
+      weatherLabel: this.lastWeatherState?.label ?? 'Clear',
+      weatherIcon: this.lastWeatherState?.icon ?? '☀',
     });
   }
 
@@ -1337,6 +1416,35 @@ export class KimukiThreeApp {
 
     const camDistLoft = this.camera.position.distanceTo(new THREE.Vector3(0, 14.0, 0));
     this.world.update(this.elapsed, camDistLoft);
+
+    const groundY = this.world.getGroundHeight(this.player.pos.x, this.player.pos.z, this.player.pos.y);
+    const wState = this.weather.update(
+      simDt,
+      this.elapsed,
+      this.player.pos,
+      groundY,
+      this.kaiju.phase === 'warning' || this.kaiju.phase === 'active'
+    );
+    this.lastWeatherState = wState;
+    this.lighting.setWeatherTint(
+      wState.rainIntensity,
+      wState.snowIntensity,
+      wState.stormIntensity,
+      wState.lightningFlash
+    );
+    this.companion.updateWeatherAudio(wState.rainIntensity, wState.stormIntensity, wState.isIndoors);
+    if (wState.thunderTriggered) this.companion.playThunderRumbleSfx();
+    if (
+      wState.mountainSnowFactor > 0.5 &&
+      !this.cutscenes.isPlaying &&
+      !this.opening.isPlaying &&
+      !this.sailingBuilder.isSailing
+    ) {
+      if (this.cutscenes.play('mountain_snow', this.getCutsceneContext(), false)) {
+        this.hud.setCutsceneActive(true);
+      }
+    }
+
     this.lighting.update(
       dt,
       this.elapsed,

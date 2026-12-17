@@ -113,8 +113,17 @@ export class LightingVibesController {
   public readonly stylePass: ShaderPass;
   public animeStyle = false;
   public redAlertAmount = 0;
+  private weatherRain = 0;
+  private weatherSnow = 0;
+  private weatherStorm = 0;
+  private weatherLightning = 0;
   private impactFlash = 0;
   private readonly impactColor = new THREE.Color('#e2c8ff');
+  private readonly tmpRainSky = new THREE.Color('#3a485e');
+  private readonly tmpRainFog = new THREE.Color('#5a687c');
+  private readonly tmpSnowFog = new THREE.Color('#bfd6ec');
+  private readonly tmpSnowSky = new THREE.Color('#7fa0c4');
+  private readonly tmpWhite = new THREE.Color('#eef7ff');
 
   public currentVibe: VibeId = 'golden_lounge';
   private targetCfg: VibeLightingConfig = CONFIGS.golden_lounge;
@@ -323,6 +332,13 @@ export class LightingVibesController {
     this.stylePass.uniforms.uImpactFlash.value = this.impactFlash;
   }
 
+  public setWeatherTint(rain: number, snow: number, storm: number, lightning: number): void {
+    this.weatherRain = Math.max(0, Math.min(1, rain));
+    this.weatherSnow = Math.max(0, Math.min(1, snow));
+    this.weatherStorm = Math.max(0, Math.min(1, storm));
+    this.weatherLightning = Math.max(0, Math.min(1, lightning));
+  }
+
   public setVibe(vibe: VibeId): void {
     this.currentVibe = vibe;
     this.targetCfg = CONFIGS[vibe] ?? CONFIGS.golden_lounge;
@@ -399,7 +415,29 @@ export class LightingVibesController {
     this.hemiLight.groundColor.lerp(c.hemiGround, k);
     this.hemiLight.intensity += (c.hemiIntensity - this.hemiLight.intensity) * k;
     this.fog.color.lerp(c.fogColor, k);
-    this.fog.density += (c.fogDensity - this.fog.density) * k;
+    const weatherFogBoost = this.weatherRain * 0.0014 + this.weatherStorm * 0.0011 + this.weatherSnow * 0.0016;
+    this.fog.density += (c.fogDensity + weatherFogBoost - this.fog.density) * k;
+
+    if (this.weatherRain > 0.02 || this.weatherStorm > 0.02) {
+      const rw = Math.min(0.62, this.weatherRain * 0.34 + this.weatherStorm * 0.28);
+      this.skyMat.uniforms.uMidColor.value.lerp(this.tmpRainSky, rw * 0.65);
+      this.skyMat.uniforms.uHorizonColor.value.lerp(this.tmpRainFog, rw * 0.75);
+      this.fog.color.lerp(this.tmpRainFog, rw * 0.72);
+      this.sunLight.intensity *= 1 - rw * 0.42;
+    }
+    if (this.weatherSnow > 0.02) {
+      const sw = Math.min(0.68, this.weatherSnow * 0.56);
+      this.skyMat.uniforms.uHorizonColor.value.lerp(this.tmpSnowFog, sw * 0.68);
+      this.skyMat.uniforms.uMidColor.value.lerp(this.tmpSnowSky, sw * 0.48);
+      this.fog.color.lerp(this.tmpSnowFog, sw * 0.72);
+      this.hemiLight.color.lerp(this.tmpWhite, sw * 0.45);
+    }
+    if (this.weatherLightning > 0.02 && this.redAlertAmount < 0.1) {
+      const lf = this.weatherLightning * 0.48;
+      this.skyMat.uniforms.uMidColor.value.lerp(this.tmpWhite, lf);
+      this.skyMat.uniforms.uHorizonColor.value.lerp(this.tmpWhite, lf * 0.7);
+      this.hemiLight.intensity += lf * 1.4;
+    }
     const targetBloom = this.animeStyle ? c.bloomStrength * 0.72 : c.bloomStrength;
     this.bloomPass.strength += (targetBloom - this.bloomPass.strength) * k;
     this.renderer.toneMappingExposure += (c.exposure - this.renderer.toneMappingExposure) * k;

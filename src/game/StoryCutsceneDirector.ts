@@ -1,12 +1,19 @@
 import * as THREE from 'three';
 import type { VRM, VRMPose } from '@pixiv/three-vrm';
-import type { StoryCutsceneId } from '../types.ts';
+import type { StoryCutsceneId as BaseStoryCutsceneId } from '../types.ts';
 import type { KimukiAvatar } from './KimukiAvatar.ts';
 import type { PlayerController } from './PlayerController.ts';
 import type { InputController } from './InputController.ts';
 import type { LightingVibesController } from '../world/LightingVibes.ts';
 import type { CompanionAndAudioController } from './CompanionAndAudio.ts';
 import type { WorldBuilder } from '../world/WorldBuilder.ts';
+
+export type StoryCutsceneId =
+  | BaseStoryCutsceneId
+  | 'unlock_katana'
+  | 'unlock_dual_wield'
+  | 'kaiju_victory'
+  | 'mountain_snow';
 
 export interface StoryCutsceneContext {
   camera: THREE.PerspectiveCamera;
@@ -28,6 +35,7 @@ interface CutsceneBeat {
   camOffset: [number, number, number];
   lookOffset: [number, number, number];
   heroYawOffset?: number;
+  orbitSweep?: number;
   armStyle: 'calm' | 'salute' | 'hip' | 'relief' | 'ready';
   sfx?: string;
 }
@@ -167,6 +175,131 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.25, 0],
       heroYawOffset: -0.25,
       armStyle: 'relief',
+    },
+  ],
+  unlock_katana: [
+    {
+      duration: 3.1,
+      badge: 'AWAKENING · FIRST ASTRAL BLADE',
+      speaker: 'Kimuki',
+      line: 'Ha! Guess I can finally stop smacking rift monsters with a TV remote—look at that edge!',
+      camOffset: [1.75, 1.38, 2.25],
+      lookOffset: [0, 1.26, 0],
+      heroYawOffset: 0.28,
+      orbitSweep: 0.42,
+      armStyle: 'hip',
+      sfx: 'blade',
+    },
+    {
+      duration: 3.1,
+      badge: 'RESONANCE FORGED · LV.2',
+      speaker: 'Kimuki',
+      line: 'Pure astral steel locking straight into the Ward harmonic. That starter remote served with honor, though.',
+      camOffset: [-2.05, 1.56, 2.4],
+      lookOffset: [0, 1.28, 0],
+      heroYawOffset: -0.32,
+      orbitSweep: -0.36,
+      armStyle: 'ready',
+      sfx: 'chime',
+    },
+    {
+      duration: 2.9,
+      badge: 'ASTRAL KATANA ONLINE',
+      speaker: 'Spark',
+      line: 'Clean blade signature on the Vanguard relay! Keep building Resonance—twin-blade mastery lies further ahead.',
+      camOffset: [1.35, 1.65, 2.75],
+      lookOffset: [0, 1.24, 0],
+      heroYawOffset: 0.14,
+      armStyle: 'salute',
+      sfx: 'SW_SFX_UiChime.wav',
+    },
+  ],
+  unlock_dual_wield: [
+    {
+      duration: 3.2,
+      badge: 'DUAL RESONANCE · CONVERGENCE',
+      speaker: 'Kimuki',
+      line: 'Hold on—the harbor current is splitting in two... and a second blade is answering my grip!',
+      camOffset: [2.65, 1.52, 2.7],
+      lookOffset: [0, 1.26, 0],
+      heroYawOffset: 0.55,
+      orbitSweep: 0.92,
+      armStyle: 'ready',
+      sfx: 'blade',
+    },
+    {
+      duration: 3.3,
+      badge: 'DUAL RESONANCE · TWIN BLADES EARNED',
+      speaker: 'Kimuki',
+      line: 'Twin Astral Katanas in sync! Every slash rings twice as bright—let’s see any rift beast keep pace now.',
+      camOffset: [-2.75, 1.78, 2.55],
+      lookOffset: [0, 1.24, 0],
+      heroYawOffset: -0.62,
+      orbitSweep: -0.88,
+      armStyle: 'salute',
+      sfx: 'dual_blade',
+    },
+    {
+      duration: 2.9,
+      badge: 'VANGUARD MILESTONE · LV.5',
+      speaker: 'Mira',
+      line: 'You actually mastered Dual-Wield! Even from Bean There patio we felt that twin harmonic shockwave!',
+      camOffset: [1.95, 1.44, 3.05],
+      lookOffset: [0, 1.28, 0],
+      heroYawOffset: 0.22,
+      armStyle: 'relief',
+      sfx: 'victory',
+    },
+  ],
+  kaiju_victory: [
+    {
+      duration: 3.1,
+      badge: 'HARBOR STANDS · TITAN FELLED',
+      speaker: 'Kimuki',
+      line: 'One on one against a sea-trench colossus... and the bay lights didn’t even flicker. Stand down, sirens.',
+      camOffset: [2.35, 1.62, 2.85],
+      lookOffset: [0, 1.26, 0],
+      heroYawOffset: 0.36,
+      orbitSweep: 0.5,
+      armStyle: 'relief',
+      sfx: 'victory',
+    },
+    {
+      duration: 3.0,
+      badge: 'BAY HORIZON CLEAR',
+      speaker: 'Rocco',
+      line: 'Emerald Shelter gates are open and the harbor tide is calm again. Take a breath—you earned that quiet sky.',
+      camOffset: [-2.45, 1.82, 3.15],
+      lookOffset: [0, 1.22, 0],
+      heroYawOffset: -0.28,
+      orbitSweep: -0.35,
+      armStyle: 'calm',
+      sfx: 'chime',
+    },
+  ],
+  mountain_snow: [
+    {
+      duration: 3.2,
+      badge: 'ALPINE APPROACH · OBSIDIAN PEAK',
+      speaker: 'Kimuki',
+      line: 'Wait... first mountain snowflakes already? The air drops ten degrees the closer I get to Obsidian Peak.',
+      camOffset: [1.95, 1.54, 2.55],
+      lookOffset: [0, 1.32, 0],
+      heroYawOffset: 0.24,
+      orbitSweep: 0.38,
+      armStyle: 'calm',
+      sfx: 'snow',
+    },
+    {
+      duration: 3.2,
+      badge: 'TITAN’S COLD ECHO',
+      speaker: 'Kimuki',
+      line: 'That freezing static is bleeding straight out of the cavern mouth. Steady breathing, blade ready—time to climb.',
+      camOffset: [-2.15, 1.68, 2.8],
+      lookOffset: [0, 1.34, 0],
+      heroYawOffset: -0.35,
+      armStyle: 'ready',
+      sfx: 'blade',
     },
   ],
 };
@@ -420,7 +553,36 @@ export class StoryCutsceneDirector {
     this.nextBtnEl.textContent =
       this.beatIndex + 1 >= this.beats.length ? 'Continue ▶' : 'Next Beat ▶';
     if (beat.sfx && this.ctx) {
-      void this.ctx.companion.playSfx(beat.sfx);
+      this.triggerBeatSfx(beat.sfx);
+    }
+  }
+
+  private triggerBeatSfx(sfx: string): void {
+    const companion = this.ctx?.companion;
+    if (!companion) return;
+    switch (sfx) {
+      case 'blade':
+        companion.playTransformSfx(true);
+        companion.playSwordSlashSfx(2, false, false, false);
+        break;
+      case 'dual_blade':
+        companion.playAuraPowerUpSfx(true);
+        companion.playSwordSlashSfx(3, true, true, true);
+        break;
+      case 'victory':
+        companion.playAllClearSfx();
+        void companion.playSfx('SW_SFX_WindowChime.wav');
+        break;
+      case 'chime':
+        companion.playHealChimeSfx();
+        break;
+      case 'snow':
+        void companion.playSfx('SW_SFX_WindowChime.wav');
+        void companion.playSfx('SW_SFX_LeafRustle.wav');
+        break;
+      default:
+        void companion.playSfx(sfx);
+        break;
     }
   }
 
@@ -543,11 +705,12 @@ export class StoryCutsceneDirector {
     }
 
     // Rotate camera offset smoothly into hero space & clip against building walls
-    const sinY = Math.sin(baseYawRad);
-    const cosY = Math.cos(baseYawRad);
+    const orbitYaw = baseYawRad + (activeBeat.orbitSweep ? (progress - 0.5) * activeBeat.orbitSweep : 0);
+    const sinY = Math.sin(orbitYaw);
+    const cosY = Math.cos(orbitYaw);
     const ox = activeBeat.camOffset[0];
     const oz = activeBeat.camOffset[2];
-    const worldOffX = ox * cosY + oz * sinY + Math.sin(progress * Math.PI) * 0.28;
+    const worldOffX = ox * cosY + oz * sinY + (activeBeat.orbitSweep ? 0 : Math.sin(progress * Math.PI) * 0.28);
     const worldOffZ = -ox * sinY + oz * cosY;
 
     this.tmpLookTarget.set(

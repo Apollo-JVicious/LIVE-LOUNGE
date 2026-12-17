@@ -13,6 +13,7 @@ import {
   VibeId,
   WORLD_LOCATIONS,
   WalkStyleId,
+  WeatherMode,
   ZoneId,
 } from '../types.ts';
 import { BUILD_CATALOG } from '../game/SailingAndBuilder.ts';
@@ -24,6 +25,7 @@ export interface HudCallbacks {
   sailToIsland: (id: string) => void;
   setVibe: (v: VibeId) => void;
   cycleVibe: () => void;
+  cycleWeather: () => void;
   setOutfit: (o: OutfitId) => void;
   setFraming: (f: FramingId) => void;
   cycleWalkStyle: () => void;
@@ -131,6 +133,9 @@ export interface HudRenderState {
   slashArtLabel: string;
   nearbyInteractLabel: string;
   slainCount: number;
+  weatherMode: WeatherMode;
+  weatherLabel: string;
+  weatherIcon: string;
 }
 
 type DrawerKind = 'none' | 'settings' | 'controls' | 'atlas' | 'ai' | 'quests' | 'builder';
@@ -662,7 +667,9 @@ export class HudController {
     this.settingsBtns.set('beta_hair', bBetaHair);
     const bAura = this.btn('Aura (Y): Off', () => this.cb.cycleAuraMode());
     this.settingsBtns.set('aura_mode', bAura);
-    rVis.append(bAnime, bTouch, bReticle, bBetaHair, bAura);
+    const bWeather = this.btn('Weather: Auto', () => this.cb.cycleWeather());
+    this.settingsBtns.set('weather_mode', bWeather);
+    rVis.append(bAnime, bTouch, bReticle, bBetaHair, bAura, bWeather);
     d.appendChild(rVis);
 
     d.appendChild(this.el('div', 'sec-label', 'Dedicated Slash Keybinding'));
@@ -714,7 +721,7 @@ export class HudController {
       ['Space (x2)', 'Jump / Double-Jump / Leap Off Sky-Rail [B]'],
       ['K · Alt / R', 'Spider Crawl · Web-Zip'],
       ['Left-Click / [J] (Rebindable) · O', 'Pure Attack (Zero Move/Turn) · Sheathe/Draw Blade'],
-      ['Weapon Arts & Leveling', 'Lv.1 Psychic Remote + Static Auto-Defense; Lv.2 Astral Katana + Double Slash; Lv.4 2⚔; Lv.5 3⚔ MAX!'],
+      ['Weapon Arts & Leveling', 'Lv.1 Psychic Remote; Lv.2 Astral Katana (1⚔); Lv.3 Wave Mastery; Lv.4 Overdrive; Lv.5 Dual-Wield (2⚔); Lv.8 Tri-Blade (3⚔)'],
       ['Abilities & Cooldowns', '[F] Pulse (15 Spirit) · [Z] Gravity Vortex (25 Spirit) · [X] Starfall (35 Spirit)'],
       ['Emerald Safe Zone & Chill', 'Green plaza ring blocks attacks & heals +HP/Spirit · ☕ Chill pauses Kaiju'],
       ['[E / I / L-Click] Interact', 'Outside battle / in Loft: click or press [E] on Sofa, Lamp, Mug, Vinyl, Laptop, Window'],
@@ -828,7 +835,7 @@ export class HudController {
     );
     d.appendChild(actions);
 
-    d.appendChild(this.el('div', 'sec-label', 'Story & Horde Victory Cutscenes'));
+    d.appendChild(this.el('div', 'sec-label', 'Story, Milestone & Victory Cutscenes'));
     const sceneRow = this.el('div', 'btn-strip');
     for (const [cid, clbl] of [
       ['ch1_alley', 'Ch.1 Alley'],
@@ -837,6 +844,10 @@ export class HudController {
       ['ch4_golems', 'Ch.4 Golems'],
       ['ch5_titan', 'Ch.5 Finale'],
       ['horde_clear', 'Horde Victory'],
+      ['unlock_katana', 'Lv.2 Katana'],
+      ['unlock_dual_wield', 'Lv.5 Dual-Wield'],
+      ['kaiju_victory', 'Kaiju Victory'],
+      ['mountain_snow', 'Mountain Snow'],
     ] as Array<[StoryCutsceneId, string]>) {
       sceneRow.appendChild(
         this.btn(clbl, () => {
@@ -1364,7 +1375,7 @@ export class HudController {
     this.lblHeroLevel.textContent = `LV ${s.level}`;
     this.lblDistrict.textContent = st.district;
     this.lblSparks.textContent = `✦ ${st.sparks.toLocaleString()}`;
-    this.lblSub.textContent = `${st.slashArtLabel} · ${s.level < 2 ? '1📱' : `${s.unlockedSwords ?? 1}⚔`} · ${vMeta.label}`;
+    this.lblSub.textContent = `${st.slashArtLabel} · ${s.level < 2 ? '1📱' : `${s.unlockedSwords ?? 1}⚔`} · ${st.weatherIcon} ${st.weatherLabel} · ${vMeta.label}`;
     this.heroCrest.className = `hero-crest${st.auraMode !== 'off' ? ` aura-${st.auraMode}` : ''}`;
 
     const hpPct = Math.max(2, Math.min(100, (s.hp / Math.max(1, s.maxHp)) * 100));
@@ -1609,6 +1620,14 @@ export class HudController {
               : 'Off';
       auraBtn.textContent = `Aura (Y): ${auraLbl}`;
       auraBtn.classList.toggle('teal-active', st.auraMode !== 'off');
+    }
+    const weatherBtn = this.settingsBtns.get('weather_mode');
+    if (weatherBtn) {
+      weatherBtn.textContent =
+        st.weatherMode === 'auto'
+          ? `Weather: Auto (${st.weatherIcon} ${st.weatherLabel})`
+          : `Weather: ${st.weatherIcon} ${st.weatherLabel}`;
+      weatherBtn.classList.toggle('teal-active', st.weatherLabel !== 'Clear' || st.weatherMode !== 'auto');
     }
     if (this.btnBetaHairQuick) {
       this.btnBetaHairQuick.textContent = st.betaHairLoading ? 'Hair β…' : hairMeta.quickLabel;

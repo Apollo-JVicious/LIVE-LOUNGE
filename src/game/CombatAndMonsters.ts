@@ -357,27 +357,124 @@ export class CombatAndMonstersController {
 
   private buildPsychicKatanaMesh(): THREE.Group {
     const g = new THREE.Group();
-    const hilt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.028, 0.32, 8),
-      new THREE.MeshStandardMaterial({ color: '#1b1d28', roughness: 0.4 })
+
+    // 1. Diamond-wrapped Tsuka hilt + Gold Kashira pommel + Brass Fuchi collar
+    const gripMat = new THREE.MeshStandardMaterial({ color: '#141722', roughness: 0.52, metalness: 0.2 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#f0be56',
+      emissive: '#593b0b',
+      emissiveIntensity: 0.25,
+      metalness: 0.88,
+      roughness: 0.22,
+    });
+    const wrapMat = new THREE.MeshStandardMaterial({
+      color: '#20c4e8',
+      emissive: '#107898',
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+    });
+
+    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.31, 8), gripMat);
+    hilt.scale.set(0.85, 1.0, 1.18);
+    const kashira = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.024, 0.032, 8), goldMat);
+    kashira.position.y = -0.165;
+    const fuchi = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.025, 0.028, 8), goldMat);
+    fuchi.position.y = 0.145;
+    g.add(hilt, kashira, fuchi);
+
+    // Tsuka-ito diamond wrap bands
+    for (let i = 0; i < 5; i++) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0045, 5, 8), wrapMat);
+      band.position.y = -0.11 + i * 0.052;
+      band.rotation.x = Math.PI / 2 + (i % 2 === 0 ? 0.24 : -0.24);
+      g.add(band);
+    }
+
+    // 2. Sculpted Octagonal Tsuba handguard + luminous inner ring + Habaki blade collar
+    const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.092, 0.022, 8), goldMat);
+    tsuba.position.y = 0.168;
+    const tsubaRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.082, 0.008, 6, 8),
+      new THREE.MeshBasicMaterial({ color: '#78f7ff', transparent: true, opacity: 0.85 })
     );
-    const guard = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.09, 0.03, 10),
-      new THREE.MeshStandardMaterial({ color: '#e6b24c', metalness: 0.85, roughness: 0.25 })
-    );
-    guard.position.y = 0.16;
-    const blade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.035, 1.15, 0.07),
+    tsubaRim.rotation.x = Math.PI / 2;
+    tsubaRim.position.y = 0.168;
+    const habaki = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.056, 0.068), goldMat);
+    habaki.position.y = 0.205;
+    g.add(tsuba, tsubaRim, habaki);
+
+    // 3. Curved, Tapered Anime Katana Blade (ExtrudeGeometry with authentic sori curve & kissaki tip)
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(0.0, 0.0);
+    bladeShape.quadraticCurveTo(-0.018, 0.56, -0.058, 1.06); // dark spine (mune) curve
+    bladeShape.lineTo(-0.015, 1.19); // razor kissaki tip
+    bladeShape.lineTo(0.022, 1.05); // yokote transition
+    bladeShape.quadraticCurveTo(0.044, 0.54, 0.054, 0.0); // luminous cutting edge (ha)
+    bladeShape.closePath();
+
+    const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+      depth: 0.016,
+      bevelEnabled: true,
+      bevelThickness: 0.007,
+      bevelSize: 0.006,
+      bevelSegments: 2,
+      curveSegments: 10,
+    });
+    bladeGeo.translate(0, 0, -0.008);
+    // Rotate so width faces Z and thickness faces X (matching original blade orientation)
+    bladeGeo.rotateY(Math.PI / 2);
+
+    const bladeCore = new THREE.Mesh(
+      bladeGeo,
       new THREE.MeshStandardMaterial({
-        color: '#b5f8ff',
+        color: '#d8fbff',
         emissive: '#3fe0ff',
-        emissiveIntensity: 1.9,
-        metalness: 0.4,
+        emissiveIntensity: 1.75,
+        metalness: 0.62,
         roughness: 0.12,
       })
     );
-    blade.position.y = 0.74;
-    g.add(hilt, guard, blade);
+    bladeCore.position.y = 0.21;
+    g.add(bladeCore);
+
+    // Dark obsidian dorsal fuller (mune) along the blade spine for high-contrast anime silhouette
+    const spineShape = new THREE.Shape();
+    spineShape.moveTo(0.0, 0.0);
+    spineShape.quadraticCurveTo(-0.018, 0.56, -0.056, 1.05);
+    spineShape.lineTo(-0.036, 1.03);
+    spineShape.quadraticCurveTo(-0.002, 0.55, 0.016, 0.0);
+    spineShape.closePath();
+    const spineGeo = new THREE.ExtrudeGeometry(spineShape, { depth: 0.022, bevelEnabled: false, curveSegments: 10 });
+    spineGeo.translate(0, 0, -0.011);
+    spineGeo.rotateY(Math.PI / 2);
+    const spineMesh = new THREE.Mesh(
+      spineGeo,
+      new THREE.MeshStandardMaterial({
+        color: '#121828',
+        emissive: '#0c2742',
+        emissiveIntensity: 0.4,
+        metalness: 0.78,
+        roughness: 0.25,
+      })
+    );
+    spineMesh.position.y = 0.21;
+    g.add(spineMesh);
+
+    // Translucent Ethereal Energy Edge Aura Sheath
+    const auraMesh = new THREE.Mesh(
+      bladeGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#7ef8ff',
+        transparent: true,
+        opacity: 0.32,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    auraMesh.position.y = 0.20;
+    auraMesh.scale.set(2.1, 1.03, 1.38);
+    g.add(auraMesh);
+
     g.rotation.z = Math.PI / 3;
     return g;
   }
@@ -978,6 +1075,54 @@ export class CombatAndMonstersController {
     return Math.round(this.playerHp - before);
   }
 
+  private spawnImpactShockwave(origin: THREE.Vector3, colorHex: string, maxRadius: number): void {
+    const grp = new THREE.Group();
+    grp.position.set(origin.x, origin.y + 0.16, origin.z);
+    const ringGeo = new THREE.RingGeometry(0.55, 1.0, 28);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    const innerGeo = new THREE.TorusGeometry(0.72, 0.045, 6, 28);
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const inner = new THREE.Mesh(innerGeo, innerMat);
+    inner.rotation.x = Math.PI / 2;
+    grp.add(ring, inner);
+    this.scene.add(grp);
+
+    const dur = 0.34;
+    this.effects.push({
+      mesh: grp,
+      ttl: dur,
+      maxTtl: dur,
+      update: (p) => {
+        const ease = 1 - Math.pow(1 - p, 2.5);
+        const s = 0.35 + ease * maxRadius;
+        grp.scale.set(s, 1, s);
+        ringMat.opacity = (1 - p) * 0.82;
+        innerMat.opacity = (1 - p) * 0.72;
+        if (p >= 0.999) {
+          ringGeo.dispose();
+          ringMat.dispose();
+          innerGeo.dispose();
+          innerMat.dispose();
+        }
+      },
+    });
+  }
+
   private triggerHitstop(durationSec: number): void {
     this.hitstopTimer = Math.max(this.hitstopTimer, durationSec);
   }
@@ -1228,8 +1373,19 @@ export class CombatAndMonstersController {
       const hs = cleave.kills > 0 ? 0.048 : strike.isCrit || nextStage === 3 ? 0.036 : 0.026;
       this.triggerHitstop(hs);
       this.onShake(cleave.kills > 0 ? 0.28 : strike.isCrit || nextStage === 3 ? 0.21 : 0.13);
+      if (nextStage === 3 || strike.isCrit || cleave.kills > 0) {
+        const ringPos = playerPos.clone().addScaledVector(dir, 1.85);
+        this.spawnImpactShockwave(
+          ringPos,
+          cleave.kills > 0 || strike.isCrit ? '#ffd97a' : '#6cf4ff',
+          nextStage === 3 ? 4.8 : 3.2
+        );
+      }
     } else {
       this.onShake(nextStage === 3 ? 0.085 : 0.045);
+      if (nextStage === 3) {
+        this.spawnImpactShockwave(playerPos, '#5eeeff', 3.4);
+      }
     }
 
     // Subtle magnet gap-close step toward target along slash vector

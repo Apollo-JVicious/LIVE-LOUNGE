@@ -88,6 +88,19 @@ export class WorldBuilder implements WorldCollision {
     scale: number;
   }> = [];
   private readonly petalDummy = new THREE.Object3D();
+  private spireCrystal: THREE.Object3D | null = null;
+  private spireHalo: THREE.Object3D | null = null;
+  private readonly obsidianCaps: THREE.Object3D[] = [];
+  private emberMesh: THREE.InstancedMesh | null = null;
+  private readonly embers: Array<{
+    baseX: number;
+    baseZ: number;
+    yOffset: number;
+    riseSpeed: number;
+    swayAmp: number;
+    phase: number;
+    scale: number;
+  }> = [];
   private readonly floorZones: Array<{
     minX: number;
     maxX: number;
@@ -1814,12 +1827,39 @@ export class WorldBuilder implements WorldCollision {
       climbable: true,
     });
     void spireTower;
+    const alpineSnowMat = this.mats.std({
+      color: '#edf5ff',
+      roughness: 0.72,
+      metalness: 0.04,
+      emissive: '#4d7aa6',
+      emissiveIntensity: 0.14,
+    });
+    // Sculpted frosted buttress fins framing Solstice Sky-Spire
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(1.55, 7.2, 5), this.mats.obsidianRock);
+      fin.position.set(18 + Math.cos(ang) * 2.15, 3.6, -74 + Math.sin(ang) * 2.15);
+      fin.rotation.y = ang;
+      fin.castShadow = true;
+      const finSnow = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.8, 5), alpineSnowMat);
+      finSnow.position.set(18 + Math.cos(ang) * 2.15, 5.95, -74 + Math.sin(ang) * 2.15);
+      finSnow.rotation.y = ang;
+      this.group.add(fin, finSnow);
+    }
     const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(1.75, 0),
-      this.mats.std({ color: '#8ad8ff', emissive: '#3ea8ff', emissiveIntensity: 2.0, roughness: 0.15 })
+      new THREE.OctahedronGeometry(1.85, 0),
+      this.mats.std({ color: '#8ad8ff', emissive: '#3ea8ff', emissiveIntensity: 2.2, roughness: 0.14 })
     );
-    crystal.position.set(18, 13.2, -74);
-    this.group.add(crystal);
+    crystal.position.set(18, 13.4, -74);
+    this.spireCrystal = crystal;
+    const spireHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(2.85, 0.08, 8, 36),
+      this.mats.std({ color: '#9cf6ff', emissive: '#38c8ff', emissiveIntensity: 1.9, roughness: 0.2 })
+    );
+    spireHalo.position.set(18, 13.4, -74);
+    spireHalo.rotation.x = Math.PI * 0.38;
+    this.spireHalo = spireHalo;
+    this.group.add(crystal, spireHalo);
 
     // Glowing Circular Sky-Rail Orbit Track
     const railRing = new THREE.Mesh(
@@ -1831,61 +1871,212 @@ export class WorldBuilder implements WorldCollision {
     this.group.add(railRing);
 
     // 5. Obsidian Mountain Boss Cavern (-32, 52)
-    const dungTerra = new THREE.Mesh(new THREE.CylinderGeometry(18, 21, 1.2, 28), this.mats.obsidianRock);
+    const dungTerra = new THREE.Mesh(new THREE.CylinderGeometry(18, 21.5, 1.2, 28), this.mats.obsidianRock);
     dungTerra.position.set(-32, -0.35, 52);
     dungTerra.receiveShadow = true;
     this.group.add(dungTerra);
     this.islandCircles.push({ cx: -32, cz: 52, radius: 18.2, y: 0.25, name: 'Obsidian Cavern' });
 
+    // Glowing volcanic rune ring etched around the Obsidian Boss Arena floor
+    const arenaRuneMat = this.mats.std({
+      color: '#ff5d70',
+      emissive: '#f22c44',
+      emissiveIntensity: 2.0,
+      roughness: 0.3,
+    });
+    const arenaRing = new THREE.Mesh(new THREE.TorusGeometry(11.8, 0.09, 6, 48), arenaRuneMat);
+    arenaRing.rotation.x = Math.PI / 2;
+    arenaRing.position.set(-32, 0.29, 52);
+    this.group.add(arenaRing);
+
+    // Carved Obsidian Rune Monoliths (stepped plinths, tapered basalt spires, twin rune collars & floating crystals)
+    const crimsonCrystalMat = this.mats.std({
+      color: '#ff7084',
+      emissive: '#ff2344',
+      emissiveIntensity: 2.35,
+      roughness: 0.16,
+    });
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
       const px = -32 + Math.cos(ang) * 14.5;
       const pz = 52 + Math.sin(ang) * 14.5;
-      this.addColliderBox(px, 3.2, pz, 1.8, 6.0, 1.8, this.mats.obsidianRock, { climbable: true });
-      const rune = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.4, 1.9),
-        this.mats.std({ color: '#ff5268', emissive: '#f02944', emissiveIntensity: 2.1 })
-      );
-      rune.position.set(px, 4.8, pz);
-      this.group.add(rune);
+      // Preserve exact climbable collider volume while rendering sculpted stone architecture
+      this.colliders.push({
+        minX: px - 0.9,
+        maxX: px + 0.9,
+        minY: 0.2,
+        maxY: 6.2,
+        minZ: pz - 0.9,
+        maxZ: pz + 0.9,
+        climbable: true,
+        label: 'Obsidian Rune Monolith',
+      });
+
+      const mono = new THREE.Group();
+      mono.position.set(px, 0.25, pz);
+      mono.rotation.y = ang;
+
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.48, 0.65, 8), this.mats.obsidianRock);
+      plinth.position.y = 0.32;
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.02, 5.1, 6), this.mats.obsidianRock);
+      shaft.position.y = 3.15;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 0.42, 6), this.mats.obsidianRock);
+      crown.position.y = 5.75;
+
+      const runeLow = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.065, 6, 6), arenaRuneMat);
+      runeLow.rotation.x = Math.PI / 2;
+      runeLow.position.y = 2.05;
+
+      const runeHigh = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.075, 6, 6), arenaRuneMat);
+      runeHigh.rotation.x = Math.PI / 2;
+      runeHigh.position.y = 4.65;
+
+      const capCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), crimsonCrystalMat);
+      capCrystal.position.y = 6.75;
+      capCrystal.scale.set(0.78, 1.45, 0.78);
+      this.obsidianCaps.push(capCrystal);
+
+      const snowRim = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.98, 0.16, 6), alpineSnowMat);
+      snowRim.position.y = 6.02;
+
+      mono.add(plinth, shaft, crown, runeLow, runeHigh, capCrystal, snowRim);
+      this.group.add(mono);
     }
 
-    // Snow-capped Obsidian Mountain peaks rising around the Cavern rim (microclimate snow zone!)
-    const snowCapMat = this.mats.std({
-      color: '#edf5ff',
-      roughness: 0.72,
-      metalness: 0.04,
-      emissive: '#4d7aa6',
-      emissiveIntensity: 0.12,
+    // Sculpted Multi-Tiered Jagged Snow-Capped Obsidian Mountain Massif (microclimate snow zone!)
+    const magmaVeinMat = this.mats.std({
+      color: '#ff6e3a',
+      emissive: '#ff3318',
+      emissiveIntensity: 1.9,
+      roughness: 0.35,
     });
-    for (const [dx, dz, rad, h] of [
-      [-16.5, 13.5, 7.6, 15.5],
-      [14.5, 15.0, 6.8, 13.2],
-      [-2.0, 19.5, 9.2, 20.5],
-      [-19.5, -2.5, 6.2, 11.4],
-      [18.2, 1.5, 5.8, 10.6],
-    ] as Array<[number, number, number, number]>) {
+    const sculptJaggedCrag = (
+      radius: number,
+      height: number,
+      radialSegs: number,
+      heightSegs: number,
+      seed: number
+    ): THREE.BufferGeometry => {
+      const geo = new THREE.ConeGeometry(radius, height, radialSegs, heightSegs, false);
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      for (let vi = 0; vi < pos.count; vi++) {
+        const vx = pos.getX(vi);
+        const vy = pos.getY(vi);
+        const vz = pos.getZ(vi);
+        const normH = (vy + height * 0.5) / Math.max(0.01, height);
+        const ang = Math.atan2(vz, vx);
+        // Faceted ridges & jagged terraced cliffs (pinning base and apex cleanly)
+        const ridge =
+          Math.sin(ang * 3.0 + seed) * 0.18 +
+          Math.cos(ang * 5.0 - seed * 1.7 + normH * 3.8) * 0.12 +
+          Math.sin(normH * 9.0 + seed) * 0.06;
+        const amp = Math.sin(normH * Math.PI) * 0.85 + (1 - normH) * 0.18;
+        const scale = 1.0 + ridge * amp;
+        pos.setXYZ(vi, vx * scale, vy, vz * scale);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const peakDefs: Array<[number, number, number, number, number]> = [
+      [-16.5, 13.5, 8.2, 16.5, 1.1],
+      [14.5, 15.0, 7.4, 14.2, 2.4],
+      [-2.0, 19.5, 10.2, 22.0, 3.7],
+      [-19.5, -2.5, 6.8, 12.2, 4.9],
+      [18.2, 1.5, 6.4, 11.4, 6.2],
+    ];
+    for (const [dx, dz, rad, h, seed] of peakDefs) {
       const mtnGroup = new THREE.Group();
-      mtnGroup.position.set(-32 + dx, -0.35, 52 + dz);
-      const rockPeak = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), this.mats.obsidianRock);
+      mtnGroup.position.set(-32 + dx, -0.45, 52 + dz);
+
+      // Main jagged volcanic massif
+      const rockGeo = sculptJaggedCrag(rad, h, 9, 5, seed);
+      const rockPeak = new THREE.Mesh(rockGeo, this.mats.obsidianRock);
       rockPeak.position.y = h * 0.5;
       rockPeak.castShadow = true;
       rockPeak.receiveShadow = true;
-      const snowCap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.52, h * 0.44, 7), snowCapMat);
-      snowCap.position.y = h * 0.79;
-      mtnGroup.add(rockPeak, snowCap);
+      mtnGroup.add(rockPeak);
+
+      // Asymmetric jagged snow mantle draped over the upper peak (no flat smooth cone!)
+      const snowGeo = sculptJaggedCrag(rad * 0.56, h * 0.45, 9, 4, seed + 0.35);
+      const snowCap = new THREE.Mesh(snowGeo, alpineSnowMat);
+      snowCap.position.y = h * 0.785;
+      snowCap.scale.set(1.04, 1.02, 1.04);
+      mtnGroup.add(snowCap);
+
+      // 2 Flanking basalt shoulder crags + snowy ledges for rich anime silhouette
+      for (let s = 0; s < 2; s++) {
+        const sAng = seed * 1.4 + s * 2.35;
+        const sRad = rad * (0.48 + s * 0.08);
+        const sH = h * (0.54 - s * 0.1);
+        const subRock = new THREE.Mesh(
+          sculptJaggedCrag(sRad, sH, 7, 3, seed + s * 2.1),
+          this.mats.obsidianRock
+        );
+        subRock.position.set(Math.cos(sAng) * rad * 0.48, sH * 0.46, Math.sin(sAng) * rad * 0.48);
+        subRock.castShadow = true;
+        const subSnow = new THREE.Mesh(
+          sculptJaggedCrag(sRad * 0.54, sH * 0.38, 7, 2, seed + s * 2.4),
+          alpineSnowMat
+        );
+        subSnow.position.set(subRock.position.x, sH * 0.76, subRock.position.z);
+        mtnGroup.add(subRock, subSnow);
+      }
+
+      // Subtle glowing volcanic fissure vein near base
+      const fissure = new THREE.Mesh(new THREE.BoxGeometry(0.28, h * 0.24, rad * 0.32), magmaVeinMat);
+      fissure.position.set(Math.cos(seed) * rad * 0.32, h * 0.14, -rad * 0.55);
+      fissure.rotation.z = (seed % 2 > 1 ? 1 : -1) * 0.22;
+      mtnGroup.add(fissure);
+
       this.group.add(mtnGroup);
     }
-    // Frosted snowdrifts scattered along the mountain rim
-    for (let i = 0; i < 8; i++) {
-      const ang = 0.25 + (i / 8) * Math.PI * 1.5;
-      const sx = -32 + Math.cos(ang) * (15.5 + (i % 2) * 1.6);
-      const sz = 52 + Math.sin(ang) * (15.5 + (i % 2) * 1.6);
-      const drift = new THREE.Mesh(new THREE.CylinderGeometry(1.4 + (i % 3) * 0.5, 2.2, 0.28, 10), snowCapMat);
-      drift.position.set(sx, 0.34, sz);
+
+    // Layered frosted snowdrifts + volcanic boulders along the mountain rim
+    for (let i = 0; i < 10; i++) {
+      const ang = 0.2 + (i / 10) * Math.PI * 1.6;
+      const sx = -32 + Math.cos(ang) * (15.2 + (i % 3) * 1.3);
+      const sz = 52 + Math.sin(ang) * (15.2 + (i % 3) * 1.3);
+      const drift = new THREE.Mesh(new THREE.CylinderGeometry(1.2 + (i % 3) * 0.45, 2.35, 0.32, 9), alpineSnowMat);
+      drift.position.set(sx, 0.32, sz);
+      drift.scale.set(1.25, 1.0, 0.85);
+      drift.rotation.y = ang;
       drift.receiveShadow = true;
       this.group.add(drift);
     }
+
+    // Rising glowing crimson/amber volcanic embers contrasting with cool alpine snowflakes
+    const emberCount = 36;
+    const emberGeo = new THREE.OctahedronGeometry(0.085, 0);
+    const emberMat = new THREE.MeshBasicMaterial({
+      color: '#ff7b4a',
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.emberMesh = new THREE.InstancedMesh(emberGeo, emberMat, emberCount);
+    this.emberMesh.frustumCulled = false;
+    for (let i = 0; i < emberCount; i++) {
+      const ang = rng() * Math.PI * 2;
+      const dist = 6 + rng() * 13;
+      this.embers.push({
+        baseX: -32 + Math.cos(ang) * dist,
+        baseZ: 52 + Math.sin(ang) * dist,
+        yOffset: rng() * 9.5,
+        riseSpeed: 0.65 + rng() * 0.85,
+        swayAmp: 0.35 + rng() * 0.55,
+        phase: rng() * Math.PI * 2,
+        scale: 0.6 + rng() * 0.85,
+      });
+    }
+    this.group.add(this.emberMesh);
   }
 
   private buildWaystonesAndShards(): void {
@@ -2323,6 +2514,38 @@ export class WorldBuilder implements WorldCollision {
   public update(elapsed: number, camDistFromLoftCenter: number): void {
     if (this.turntableRecord) this.turntableRecord.rotation.y = elapsed * 1.9;
     if (this.windmillBlades) this.windmillBlades.rotation.z = elapsed * 0.72;
+    if (this.spireCrystal) {
+      this.spireCrystal.rotation.y = elapsed * 0.85;
+      this.spireCrystal.position.y = 13.4 + Math.sin(elapsed * 1.6) * 0.28;
+    }
+    if (this.spireHalo) {
+      this.spireHalo.rotation.z = elapsed * 0.65;
+      this.spireHalo.rotation.y = elapsed * 0.42;
+    }
+    for (let i = 0; i < this.obsidianCaps.length; i++) {
+      const cap = this.obsidianCaps[i];
+      cap.rotation.y = elapsed * 1.35 + i * 1.05;
+      cap.position.y = 6.75 + Math.sin(elapsed * 2.1 + i) * 0.16;
+    }
+    if (this.emberMesh) {
+      for (let i = 0; i < this.embers.length; i++) {
+        const e = this.embers[i];
+        const cycle = (elapsed * e.riseSpeed + e.yOffset) % 9.5;
+        const py = 0.45 + cycle;
+        const fade = Math.sin((cycle / 9.5) * Math.PI);
+        const s = e.scale * Math.max(0.08, fade);
+        this.petalDummy.position.set(
+          e.baseX + Math.sin(elapsed * 1.1 + e.phase) * e.swayAmp,
+          py,
+          e.baseZ + Math.cos(elapsed * 0.9 + e.phase) * e.swayAmp
+        );
+        this.petalDummy.rotation.set(elapsed * 1.5 + e.phase, elapsed * 2.1, 0);
+        this.petalDummy.scale.setScalar(s);
+        this.petalDummy.updateMatrix();
+        this.emberMesh.setMatrixAt(i, this.petalDummy.matrix);
+      }
+      this.emberMesh.instanceMatrix.needsUpdate = true;
+    }
     if (this.candleFlame) {
       this.candleFlame.intensity = 1.2 + Math.sin(elapsed * 9.5) * 0.25 + Math.cos(elapsed * 14.3) * 0.15;
     }

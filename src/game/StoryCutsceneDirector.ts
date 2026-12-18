@@ -352,6 +352,99 @@ function isAutoSkipEnabled(): boolean {
   return qs.has('autoSkip') || qs.has('fast') || qs.get('cutscene') === 'skip';
 }
 
+export function applyStoryCutscenePose(
+  rig: VRM,
+  armStyle: CutsceneBeat['armStyle'],
+  beatElapsed: number,
+  progress: number,
+  dt: number
+): void {
+  if (!rig?.humanoid) return;
+  const sway = Math.sin(beatElapsed * 2.2) * 0.038;
+  const breath = Math.sin(beatElapsed * 1.65);
+  const k = dt > 0 ? 1 - Math.exp(-10.5 * dt) : 1;
+  const setB = (name: string, x: number, y: number, z: number, blend = k) => {
+    const node = rig.humanoid.getNormalizedBoneNode(
+      name as Parameters<typeof rig.humanoid.getNormalizedBoneNode>[0]
+    );
+    if (!node) return;
+    node.rotation.x += (x - node.rotation.x) * blend;
+    node.rotation.y += (y - node.rotation.y) * blend;
+    node.rotation.z += (z - node.rotation.z) * blend;
+  };
+
+  // Grounded contrapposto stance so cutscenes never inherit mid-jump/mid-combat legs
+  setB('hips', 0.01, sway * 0.55 + 0.04, 0.025);
+  setB('spine', -0.015 + breath * 0.015, sway * 0.35 - 0.03, -0.018);
+  setB('chest', -0.01 - breath * 0.02, -sway * 0.45 - 0.02, -0.012);
+  setB('neck', breath * 0.01, Math.sin(progress * Math.PI) * 0.05, 0);
+  setB('head', -0.02 + sway * 0.25, Math.sin(progress * Math.PI) * 0.11, sway * 0.18);
+  setB('leftShoulder', 0, 0.02, 0.025);
+  setB('rightShoulder', 0, -0.02, -0.025);
+  setB('leftUpperLeg', 0.03, 0.04, 0.04);
+  setB('rightUpperLeg', 0.09, -0.10, -0.05);
+  setB('leftLowerLeg', -0.05, 0, 0);
+  setB('rightLowerLeg', -0.14, 0, 0);
+  setB('leftFoot', 0.02, 0.04, 0);
+  setB('rightFoot', 0.05, -0.06, 0);
+
+  if (armStyle === 'salute') {
+    setB('rightUpperArm', 0.78, 0.18, -0.72);
+    setB('rightLowerArm', 0, 0.88, 0.04);
+    setB('rightHand', 0.08, 0.06, -0.12);
+    setB('leftUpperArm', 0.08, -0.04, 1.24);
+    setB('leftLowerArm', 0, -0.26, -0.02);
+    setB('leftHand', 0.06, -0.04, 0.10);
+  } else if (armStyle === 'hip') {
+    setB('leftUpperArm', 0.10, -0.12, 0.86);
+    setB('leftLowerArm', 0, -0.78, -0.04);
+    setB('leftHand', 0.06, -0.08, 0.12);
+    setB('rightUpperArm', 0.06, 0.04, -1.24);
+    setB('rightLowerArm', 0, 0.24, 0.02);
+    setB('rightHand', 0.06, 0.04, -0.10);
+  } else if (armStyle === 'relief') {
+    setB('leftUpperArm', 0.24 + sway, -0.06, 1.14);
+    setB('leftLowerArm', 0, -0.36, -0.02);
+    setB('leftHand', 0.05, -0.05, 0.10);
+    setB('rightUpperArm', 0.24 - sway, 0.06, -1.14);
+    setB('rightLowerArm', 0, 0.36, 0.02);
+    setB('rightHand', 0.05, 0.05, -0.10);
+  } else if (armStyle === 'ready') {
+    setB('leftUpperArm', 0.56 + breath * 0.02, 0.24, 1.12);
+    setB('leftLowerArm', 0, -0.84, -0.05);
+    setB('leftHand', 0.14, -0.08, 0.18);
+    setB('rightUpperArm', 0.18, -0.06, -1.24);
+    setB('rightLowerArm', 0, 0.42, 0.03);
+    setB('rightHand', 0.08, 0.06, -0.12);
+  } else {
+    setB('leftUpperArm', 0.06, -0.03, 1.28);
+    setB('leftLowerArm', 0, -0.24, -0.02);
+    setB('leftHand', 0.06, -0.04, 0.10);
+    setB('rightUpperArm', 0.06, 0.03, -1.28);
+    setB('rightLowerArm', 0, 0.24, 0.02);
+    setB('rightHand', 0.06, 0.04, -0.10);
+  }
+
+  // Relaxed anatomical finger curl so hands never freeze open or clenched from prior combat
+  const fk = dt > 0 ? 1 - Math.exp(-14 * dt) : 1;
+  for (const side of ['left', 'right'] as const) {
+    const sign = side === 'left' ? 1 : -1;
+    const isSeal = armStyle === 'ready' && side === 'left';
+    const curls: Array<['Index' | 'Middle' | 'Ring' | 'Little', number]> = isSeal
+      ? [['Index', 0.08], ['Middle', 0.10], ['Ring', 0.96], ['Little', 1.02]]
+      : [['Index', 0.40], ['Middle', 0.52], ['Ring', 0.64], ['Little', 0.74]];
+    for (const [fName, c] of curls) {
+      setB(`${side}${fName}Proximal`, 0, 0, sign * c * 0.78, fk);
+      setB(`${side}${fName}Intermediate`, 0, 0, sign * c * 0.92, fk);
+      setB(`${side}${fName}Distal`, 0, 0, sign * c * 0.52, fk);
+    }
+    setB(`${side}ThumbMetacarpal`, 0.08, sign * 0.20, sign * 0.11, fk);
+    setB(`${side}ThumbProximal`, 0, sign * 0.12, sign * 0.05, fk);
+    setB(`${side}ThumbDistal`, 0, sign * 0.08, 0, fk);
+  }
+  rig.update(dt);
+}
+
 export class StoryCutsceneDirector {
   public isPlaying = false;
 
@@ -666,42 +759,7 @@ export class StoryCutsceneDirector {
     // Gentle VRM cutscene pose
     const rig = ctx.avatar.sceneRig as VRM | undefined;
     if (rig?.humanoid) {
-      const sway = Math.sin(this.beatElapsed * 2.2) * 0.04;
-      const setB = (name: string, x: number, y: number, z: number) => {
-        const node = rig.humanoid.getNormalizedBoneNode(name as Parameters<typeof rig.humanoid.getNormalizedBoneNode>[0]);
-        if (node) node.rotation.set(x, y, z);
-      };
-      setB('hips', 0, sway * 0.6, 0);
-      setB('spine', 0.03, sway * 0.4, 0);
-      setB('chest', 0.02, -sway * 0.5, 0);
-      setB('head', -0.04 + sway * 0.3, Math.sin(progress * Math.PI) * 0.12, 0);
-      if (activeBeat.armStyle === 'salute') {
-        setB('rightUpperArm', 0.85, 0.25, -0.55);
-        setB('rightLowerArm', 0, 0.95, 0);
-        setB('leftUpperArm', 0.08, 0.08, 1.15);
-        setB('leftLowerArm', 0, -0.22, 0);
-      } else if (activeBeat.armStyle === 'hip') {
-        setB('leftUpperArm', 0.12, 0.15, 0.78);
-        setB('leftLowerArm', 0, -0.82, 0);
-        setB('rightUpperArm', 0.06, -0.05, -1.16);
-        setB('rightLowerArm', 0, 0.2, 0);
-      } else if (activeBeat.armStyle === 'relief') {
-        setB('leftUpperArm', 0.28 + sway, 0.12, 1.05);
-        setB('leftLowerArm', 0, -0.35, 0);
-        setB('rightUpperArm', 0.28 - sway, -0.12, -1.05);
-        setB('rightLowerArm', 0, 0.35, 0);
-      } else if (activeBeat.armStyle === 'ready') {
-        setB('leftUpperArm', 0.35, 0.1, 0.95);
-        setB('leftLowerArm', 0, -0.45, 0);
-        setB('rightUpperArm', 0.32, -0.25, -0.92);
-        setB('rightLowerArm', 0, 0.52, 0);
-      } else {
-        setB('leftUpperArm', 0.08, 0.04, 1.18);
-        setB('leftLowerArm', 0, -0.18, 0);
-        setB('rightUpperArm', 0.08, -0.04, -1.18);
-        setB('rightLowerArm', 0, 0.18, 0);
-      }
-      rig.update(dt);
+      applyStoryCutscenePose(rig, activeBeat.armStyle, this.beatElapsed, progress, dt);
     }
 
     // Rotate camera offset smoothly into hero space & clip against building walls

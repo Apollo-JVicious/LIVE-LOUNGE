@@ -233,6 +233,48 @@ export class SofaScene {
     else if(this.stage==='return')this.offer(g);
     this.siren=false;
   }
+  public applySitPoseSample(g: App, t: number, dt: number, home = false): void {
+    const rig = g.avatar.sceneRig;
+    if (!rig) return;
+    const step = (a: number, b: number) => ease(t, a, b);
+    const sit = home ? step(1.6, 2.6) : step(0, 1.2) - step(15.8, 17.3);
+    const reach = home ? step(0.2, 0.8) - step(0.96, 1.6) : step(2, 3.5) - step(5.6, 6.5);
+    const lift = home ? step(3, 4) : step(4.35, 5.6) - step(14.7, 15.7);
+    const look = home ? 0 : step(1.7, 2.4) - step(6.6, 7.5);
+    const bone = (n: Parameters<typeof rig.humanoid.getNormalizedBoneNode>[0]) => rig.humanoid.getNormalizedBoneNode(n)!;
+    const setBone = (n: Parameters<typeof rig.humanoid.getNormalizedBoneNode>[0], rx: number, ry: number, rz: number) => {
+      const node = rig.humanoid.getNormalizedBoneNode(n);
+      if (node) node.rotation.set(rx, ry, rz);
+    };
+    setBone('hips', 0, 0, 0);
+    setBone('chest', 0, 0, 0);
+    setBone('leftFoot', 0, 0, 0);
+    setBone('rightFoot', 0, 0, 0);
+    setBone('rightHand', 0, 0, 0);
+    const curl = Math.sin(Math.PI * sit);
+    bone('spine').rotation.set(-0.31 * curl + 0.09 * sit - 0.23 * reach, 0, 0);
+    bone('head').rotation.set(-0.28 * look - 0.12 * lift - 0.13 * step(12, 13), 0.42 * (step(10, 11) - step(12, 13)) - 0.28 * look, 0);
+    for (const side of ['left', 'right'] as const) {
+      const k = side === 'left' ? 1 : -1;
+      const ext = side === 'right' ? reach : 0;
+      bone(side === 'left' ? 'leftUpperLeg' : 'rightUpperLeg').rotation.set(1.53 * sit, 0, -0.095 * k * sit);
+      bone(side === 'left' ? 'leftLowerLeg' : 'rightLowerLeg').rotation.set(-1.49 * sit, 0, 0);
+      bone(side === 'left' ? 'leftUpperArm' : 'rightUpperArm').rotation.set(0.27 * sit + 0.91 * ext + (side === 'right' ? 0.13 : 0) * lift, 0, k * (1.32 - 0.1 * ext));
+      bone(side === 'left' ? 'leftLowerArm' : 'rightLowerArm').rotation.set(0, -k * (0.13 + 0.88 * sit - 0.64 * ext + (side === 'right' ? 0.56 : 0) * lift), 0);
+    }
+    setBone('rightHand', 1.42 * lift, 0.04 * lift, 0.42 * lift);
+    const grab = step(5.35 - (home ? 1.6 : 0), 5.72 - (home ? 1.6 : 0)) * lift;
+    for (const name of ['rightIndexProximal', 'rightMiddleProximal', 'rightRingProximal', 'rightLittleProximal'] as const) {
+      setBone(name, 0, 0, -0.14 * grab);
+    }
+    for (const name of ['rightIndexIntermediate', 'rightMiddleIntermediate', 'rightRingIntermediate', 'rightLittleIntermediate'] as const) {
+      setBone(name, 0, 0, -0.22 * grab);
+    }
+    setBone('rightThumbMetacarpal', 0.10 * grab, -0.35 * grab, -0.25 * grab);
+    setBone('rightThumbProximal', 0, -0.20 * grab, 0);
+    rig.update(dt);
+  }
+
   tick(g:App,dt:number){
     if(!this.mode && this.resumeFight && g.avatar.sceneRig){
       this.resumeFight=false;

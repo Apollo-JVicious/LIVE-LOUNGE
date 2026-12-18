@@ -23,7 +23,13 @@ import { CombatAndMonstersController, SlashExecutionResult } from './game/Combat
 import { SailingAndBuilderController } from './game/SailingAndBuilder.ts';
 import { CompanionAndAudioController } from './game/CompanionAndAudio.ts';
 import { LORE_ENTRIES, StoryCampaign, getWeaponArtForLevel } from './game/StoryCampaign.ts';
-import { StoryCutsceneContext, StoryCutsceneDirector } from './game/StoryCutsceneDirector.ts';
+import { StoryCutsceneContext, StoryCutsceneDirector, applyStoryCutscenePose } from './game/StoryCutsceneDirector.ts';
+import {
+  AnatomicalQaReport,
+  buildKimukiQaSpecs,
+  positionFront34DiagCamera,
+  runShotSuite,
+} from './qa/AnatomicalQaAuditor.ts';
 import { KaijuEventController } from './game/KaijuEventController.ts';
 import { FloatingPopupKind, HudController } from './ui/HudController.ts';
 
@@ -58,6 +64,9 @@ export class KimukiThreeApp {
   private bookshelfIdx = 0;
   private plantWateredAt = 0;
   private lastWeatherState: WeatherFrameState | null = null;
+  private qaModeActive = false;
+  private qaFreezePose = false;
+  public lastQaReport: AnatomicalQaReport | null = null;
 
   private statusLine = 'Harbor Ward · Active Patrol';
   private toastText = 'Ch.1 Breach in Midtown Alley · Left-Click / [J] Slash · Right-Click Move';
@@ -484,9 +493,143 @@ export class KimukiThreeApp {
     });
 
     window.kimukiApp = this;
-    this.opening.mount(this);
+    const qaParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('qa') : null;
+    if (qaParam === 'anatomical') {
+      this.qaModeActive = true;
+      void this.startAnatomicalQaOverlay();
+    } else {
+      this.opening.mount(this);
+    }
     this.syncHudNow();
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  public runAnatomicalQa(): AnatomicalQaReport | null {
+    const vrm = this.avatar.sceneRig;
+    if (!vrm) return null;
+    const savedPos = this.avatar.root.position.clone();
+    const savedRot = this.avatar.root.rotation.clone();
+    const savedPivPos = this.avatar.modelPivot.position.clone();
+    const savedPivRot = this.avatar.modelPivot.rotation.clone();
+    const savedPose = vrm.humanoid.getNormalizedPose();
+    try {
+      const specs = buildKimukiQaSpecs(
+        this.avatar,
+        (style, elapsed, progress, dt) => applyStoryCutscenePose(vrm, style, elapsed, progress, dt),
+        (t, dt) => this.opening.applySitPoseSample(this, t, dt, false)
+      );
+      const report = runShotSuite(vrm, this.avatar.root, specs);
+      this.lastQaReport = report;
+      return report;
+    } finally {
+      this.avatar.root.position.copy(savedPos);
+      this.avatar.root.rotation.copy(savedRot);
+      this.avatar.modelPivot.position.copy(savedPivPos);
+      this.avatar.modelPivot.rotation.copy(savedPivRot);
+      vrm.humanoid.resetNormalizedPose();
+      vrm.humanoid.setNormalizedPose(savedPose);
+      vrm.update(0);
+    }
+  }
+
+  private async startAnatomicalQaOverlay(): Promise<void> {
+    this.toggleChillMode(true);
+    // Wait until default VRM rig finishes streaming in
+    const waitStart = performance.now();
+    while (!this.avatar.sceneRig && performance.now() - waitStart < 25000) {
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    const vrm = this.avatar.sceneRig;
+    if (!vrm) return;
+
+    const hudRoot = document.getElementById('hud-root');
+    if (hudRoot) hudRoot.style.visibility = 'hidden';
+    this.avatar.plumbob.visible = false;
+
+    const report = this.runAnatomicalQa();
+    if (!report) return;
+
+    const specs = buildKimukiQaSpecs(
+      this.avatar,
+      (style, elapsed, progress, dt) => applyStoryCutscenePose(vrm, style, elapsed, progress, dt),
+      (t, dt) => this.opening.applySitPoseSample(this, t, dt, false)
+    );
+
+    const panel = document.createElement('aside');
+    panel.id = 'anatomical-qa-panel';
+    panel.style.cssText =
+      'position:fixed;left:14px;top:14px;bottom:14px;width:min(490px,46vw);z-index:20000;overflow:auto;padding:14px 16px;background:rgba(10,14,26,0.92);border:1px solid rgba(92,242,226,0.5);border-left:4px solid ' +
+      (report.passed ? '#3df2a7' : '#ff556c') +
+      ';color:#f4f7ff;font:12.5px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,0.6)';
+
+    const header = document.createElement('div');
+    header.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:8px';
+    header.textContent = `ANATOMICAL QA (A1-A5): ${report.passed ? 'PASSED' : 'FAILED'} · ${report.totalShots - report.failingShots}/${report.totalShots} shots clean · ${report.totalViolations} violations`;
+    panel.appendChild(header);
+
+    const poseLabel = document.createElement('div');
+    poseLabel.id = 'qa-diag-pose';
+    poseLabel.style.cssText = 'margin-bottom:8px;color:#7ff8ff';
+    poseLabel.textContent = 'A5 Front-3/4 Diag: Click any shot below to inspect unoccluded sternum view';
+    panel.appendChild(poseLabel);
+
+    const inspectShot = (shotId: string, frameFrac = 0.5) => {
+      const spec = specs.find((s) => s.id === shotId);
+      if (!spec) return;
+      this.qaFreezePose = true;
+      this.avatar.root.position.set(0, 0.08, 12.5);
+      this.avatar.root.rotation.set(0, 0, 0);
+      const targetFrame = Math.min(spec.frames - 1, Math.max(0, Math.round((spec.frames - 1) * frameFrac)));
+      for (let f = 0; f <= targetFrame; f++) {
+        spec.step(f, spec.frames);
+      }
+      positionFront34DiagCamera(vrm, this.avatar.root, this.camera, 1);
+      poseLabel.textContent = `A5 Front-3/4 Diag: ${shotId} (frame ${targetFrame}/${spec.frames - 1})`;
+    };
+
+    const btnWrap = document.createElement('div');
+    btnWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px';
+    for (const sh of report.shots) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = `${sh.passed ? '✓' : '✕'} ${sh.shot}`;
+      b.style.cssText =
+        'cursor:pointer;padding:3px 7px;border-radius:4px;font:11.5px ui-monospace,Consolas,monospace;color:#fff;border:1px solid ' +
+        (sh.passed ? 'rgba(61,242,167,0.5)' : 'rgba(255,85,108,0.85)') +
+        ';background:' +
+        (sh.passed ? 'rgba(24,58,52,0.8)' : 'rgba(110,20,38,0.88)');
+      b.onclick = () => inspectShot(sh.shot, 0.5);
+      btnWrap.appendChild(b);
+    }
+    panel.appendChild(btnWrap);
+
+    const pre = document.createElement('pre');
+    pre.id = 'qa-report-json';
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;font-size:11px;color:#d6e4ff';
+    const compact = {
+      passed: report.passed,
+      totalShots: report.totalShots,
+      failingShots: report.failingShots,
+      totalViolations: report.totalViolations,
+      failingDetails: report.shots.filter((s) => !s.passed),
+      passingSummary: report.shots
+        .filter((s) => s.passed)
+        .map((s) => `${s.shot} (minU=${s.minEllipsoidU}, maxWr=${s.maxWristBendDeg}°)`)
+        .join(', '),
+    };
+    pre.textContent = JSON.stringify(compact, null, 2);
+    panel.appendChild(pre);
+    document.body.appendChild(panel);
+
+    // Automatically frame the first failing shot (or sword seal if all passed!) in Front-3/4 A5 view
+    const firstFail = report.shots.find((s) => !s.passed);
+    if (firstFail) {
+      const firstV = report.violations.find((v) => v.shot === firstFail.shot);
+      const frac = firstV ? firstV.frame / Math.max(1, firstFail.framesSampled - 1) : 0.5;
+      inspectShot(firstFail.shot, frac);
+    } else {
+      inspectShot('loco_idle_sword_seal', 0.5);
+    }
   }
 
   private getCutsceneContext(): StoryCutsceneContext {
@@ -1299,6 +1442,12 @@ export class KimukiThreeApp {
   }
 
   private loop(now: number): void {
+    if (this.qaFreezePose) {
+      this.lastTime = now;
+      this.lighting.render();
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
     const dt = Math.max(0.001, Math.min(0.05, (now - this.lastTime) / 1000));
     const cutscenePlaying =
       this.opening.tick(this, dt) || this.cutscenes.tick(this.getCutsceneContext(), dt);
@@ -1459,8 +1608,14 @@ export class KimukiThreeApp {
   }
 }
 
-titleMenu(()=>{
-  const app=new KimukiThreeApp();
+const qaDirect = typeof location !== 'undefined' && new URLSearchParams(location.search).get('qa') === 'anatomical';
+if (qaDirect) {
+  const app = new KimukiThreeApp();
   app.companion.unlockOnFirstGesture();
-});
+} else {
+  titleMenu(()=>{
+    const app=new KimukiThreeApp();
+    app.companion.unlockOnFirstGesture();
+  });
+}
 

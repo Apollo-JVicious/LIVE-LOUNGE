@@ -1036,16 +1036,16 @@ export class KimukiAvatar {
           rHandPose = 'swordSeal';
           lHandPose = 'openSplay';
         } else if (this.actionType === 'slash3') {
-          // Stage 3: 360° Spinning Cyclone Tornado Finisher
+          // Stage 3: 360° Spinning Cyclone Tornado Finisher (athletic bent elbows, zero T-pose stiffness)
           hips = [-0.08, 0, 0];
           spine = [-0.18 * actEnv, 0, 0];
           chest = [-0.10 * actEnv, 0, 0];
-          rUArm = [0.85 + actEnv * 0.42, 0.35 - sweep * 0.85, -0.58];
-          lUArm = [0.85 + actEnv * 0.42, -0.35 + sweep * 0.85, 0.58];
-          rLArm = [0, 0.22, 0.04];
-          lLArm = [0, -0.22, -0.04];
-          rHand = [0.22, 0.18, -0.24];
-          lHand = [0.22, -0.18, 0.24];
+          rUArm = [0.76 + actEnv * 0.34, 0.28 - sweep * 0.72, -0.78];
+          lUArm = [0.76 + actEnv * 0.34, -0.28 + sweep * 0.72, 0.78];
+          rLArm = [0, 0.48 + actEnv * 0.16, 0.05];
+          lLArm = [0, -(0.48 + actEnv * 0.16), -0.05];
+          rHand = [0.16, 0.14, -0.18];
+          lHand = [0.16, -0.14, 0.18];
           lULeg = [0.52 * actEnv, 0.06, 0.12];
           rULeg = [-0.22 * actEnv, -0.06, -0.12];
           lLLeg = [-0.78 * actEnv, 0, 0];

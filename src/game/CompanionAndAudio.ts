@@ -168,7 +168,7 @@ export class CompanionAndAudioController {
 
     if (wet > 0.06 && !this.rainSource && !this.rainLoading && this.musicOn) {
       this.rainLoading = true;
-      const rainUrl = assetUrl('assets/audio/SW_MidnightRain_Loop.wav');
+      const rainUrl = assetUrl('assets/audio/SW_MidnightRain_Loop.mp3');
       void (async () => {
         try {
           let buf = this.wavCache.get(rainUrl);
@@ -920,7 +920,8 @@ export class CompanionAndAudioController {
         // ignore
       }
     }
-    const path = assetUrl(`assets/audio/${fileName}`);
+    const normalizedFile = fileName.replace(/\.wav$/i, '.mp3');
+    const path = assetUrl(`assets/audio/${normalizedFile}`);
     try {
       let buf = this.wavCache.get(path);
       if (!buf) {

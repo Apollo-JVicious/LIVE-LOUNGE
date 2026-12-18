@@ -72,7 +72,7 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.25, 0],
       heroYawOffset: 0.25,
       armStyle: 'calm',
-      sfx: 'SW_SFX_UiChime.wav',
+      sfx: 'SW_SFX_UiChime.mp3',
     },
     {
       duration: 2.9,
@@ -95,7 +95,7 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.28, 0],
       heroYawOffset: 0.3,
       armStyle: 'salute',
-      sfx: 'SW_SFX_WindowChime.wav',
+      sfx: 'SW_SFX_WindowChime.mp3',
     },
     {
       duration: 2.7,
@@ -118,7 +118,7 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.28, 0],
       heroYawOffset: 0.45,
       armStyle: 'ready',
-      sfx: 'SW_SFX_WindowChime.wav',
+      sfx: 'SW_SFX_WindowChime.mp3',
     },
     {
       duration: 2.8,
@@ -141,7 +141,7 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.35, 0],
       heroYawOffset: 0.15,
       armStyle: 'ready',
-      sfx: 'SW_SFX_UiChime.wav',
+      sfx: 'SW_SFX_UiChime.mp3',
     },
     {
       duration: 2.8,
@@ -164,7 +164,7 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.3, 0],
       heroYawOffset: 0.12,
       armStyle: 'salute',
-      sfx: 'SW_SFX_WindowChime.wav',
+      sfx: 'SW_SFX_WindowChime.mp3',
     },
     {
       duration: 3.1,
@@ -211,7 +211,7 @@ const SCENE_SCRIPTS: Record<Exclude<StoryCutsceneId, 'horde_clear'>, CutsceneBea
       lookOffset: [0, 1.24, 0],
       heroYawOffset: 0.14,
       armStyle: 'salute',
-      sfx: 'SW_SFX_UiChime.wav',
+      sfx: 'SW_SFX_UiChime.mp3',
     },
   ],
   unlock_dual_wield: [
@@ -314,7 +314,7 @@ const HORDE_QUIPS: CutsceneBeat[] = [
     lookOffset: [0, 1.26, 0],
     heroYawOffset: 0.22,
     armStyle: 'hip',
-    sfx: 'SW_SFX_UiChime.wav',
+    sfx: 'SW_SFX_UiChime.mp3',
   },
   {
     duration: 2.9,
@@ -325,7 +325,7 @@ const HORDE_QUIPS: CutsceneBeat[] = [
     lookOffset: [0, 1.26, 0],
     heroYawOffset: -0.18,
     armStyle: 'calm',
-    sfx: 'SW_SFX_WindowChime.wav',
+    sfx: 'SW_SFX_WindowChime.mp3',
   },
   {
     duration: 2.9,
@@ -336,7 +336,7 @@ const HORDE_QUIPS: CutsceneBeat[] = [
     lookOffset: [0, 1.25, 0],
     heroYawOffset: 0.14,
     armStyle: 'salute',
-    sfx: 'SW_SFX_UiChime.wav',
+    sfx: 'SW_SFX_UiChime.mp3',
   },
 ];
 
@@ -664,14 +664,14 @@ export class StoryCutsceneDirector {
         break;
       case 'victory':
         companion.playAllClearSfx();
-        void companion.playSfx('SW_SFX_WindowChime.wav');
+        void companion.playSfx('SW_SFX_WindowChime.mp3');
         break;
       case 'chime':
         companion.playHealChimeSfx();
         break;
       case 'snow':
-        void companion.playSfx('SW_SFX_WindowChime.wav');
-        void companion.playSfx('SW_SFX_LeafRustle.wav');
+        void companion.playSfx('SW_SFX_WindowChime.mp3');
+        void companion.playSfx('SW_SFX_LeafRustle.mp3');
         break;
       default:
         void companion.playSfx(sfx);

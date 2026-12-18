@@ -680,64 +680,94 @@ export class CombatAndMonstersController {
       g.add(core, ring1, ring2, ring3, shardsPivot);
       g.userData = { core, ring1, ring2, ring3, shardsPivot };
     } else {
-      // Basalt Golem
+      // Armored Volcanic Basalt Golem (faceted samurai/guardian silhouette)
       const bodyPivot = new THREE.Group();
       const rockMat = new THREE.MeshStandardMaterial({
-        color: '#2b2423',
-        emissive: '#3b150a',
-        emissiveIntensity: 0.25,
-        roughness: 0.88,
-        metalness: 0.15,
+        color: '#251e22',
+        emissive: '#38120c',
+        emissiveIntensity: 0.28,
+        roughness: 0.78,
+        metalness: 0.28,
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: '#46373f',
+        roughness: 0.48,
+        metalness: 0.52,
       });
       const magmaMat = new THREE.MeshStandardMaterial({
         color: '#ff7b29',
-        emissive: '#ff5a1f',
-        emissiveIntensity: 2.35,
-        roughness: 0.24,
+        emissive: '#ff521a',
+        emissiveIntensity: 2.4,
+        roughness: 0.22,
       });
       const visorMat = new THREE.MeshStandardMaterial({
-        color: '#ffd052',
+        color: '#ffd966',
         emissive: '#ff9d1a',
-        emissiveIntensity: 2.6,
-        roughness: 0.15,
+        emissiveIntensity: 2.8,
+        roughness: 0.14,
       });
 
+      // Tapered armored torso + layered chest breastplate & volcanic rune core
+      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.42, 6), trimMat);
+      waist.position.y = 0.88;
       const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.76, 0), rockMat);
-      torso.scale.set(1.16, 1.02, 0.86);
-      torso.position.y = 1.38;
+      torso.scale.set(1.18, 1.04, 0.86);
+      torso.position.y = 1.46;
+      const breastplate = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.52, 0.68, 6), trimMat);
+      breastplate.position.set(0, 1.54, 0.18);
+      breastplate.scale.set(1.14, 1.0, 0.62);
+      const magmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), magmaMat);
+      magmaCore.position.set(0, 1.52, 0.56);
+      const coreFrame = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.045, 6, 6), magmaMat);
+      coreFrame.position.set(0, 1.52, 0.52);
 
-      const magmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 1), magmaMat);
-      magmaCore.position.set(0, 1.38, 0.34);
+      // Sculpted horned volcanic helm + slanted glowing visor
+      const helm = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), rockMat);
+      helm.scale.set(1.12, 0.96, 1.06);
+      helm.position.set(0, 2.26, 0.12);
+      const helmCrest = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48, 4), trimMat);
+      helmCrest.position.set(0, 2.58, 0.08);
+      helmCrest.rotation.x = -0.35;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.085, 0.12), visorMat);
+      visor.position.set(0, 2.25, 0.42);
+      bodyPivot.add(waist, torso, breastplate, magmaCore, coreFrame, helm, helmCrest, visor);
 
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.52), rockMat);
-      head.position.set(0, 2.18, 0.10);
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.56), rockMat);
-      brow.position.set(0, 2.36, 0.14);
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.08), visorMat);
-      visor.position.set(0, 2.18, 0.36);
-
-      bodyPivot.add(torso, magmaCore, head, brow, visor);
-
-      const legGeo = new THREE.CylinderGeometry(0.24, 0.30, 0.84, 6);
-      const pauldronGeo = new THREE.DodecahedronGeometry(0.45, 0);
-      const uArmGeo = new THREE.BoxGeometry(0.30, 0.56, 0.30);
-      const fArmGeo = new THREE.BoxGeometry(0.42, 0.68, 0.44);
-      const ventGeo = new THREE.BoxGeometry(0.32, 0.12, 0.32);
+      const thighGeo = new THREE.CylinderGeometry(0.24, 0.19, 0.52, 6);
+      const greaveGeo = new THREE.CylinderGeometry(0.22, 0.28, 0.56, 6);
+      const kneeGeo = new THREE.OctahedronGeometry(0.16, 0);
+      const pauldronOuterGeo = new THREE.ConeGeometry(0.46, 0.78, 5);
+      const uArmGeo = new THREE.CylinderGeometry(0.18, 0.15, 0.58, 6);
+      const gauntletGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.72, 6);
+      const hornGeo = new THREE.ConeGeometry(0.085, 0.48, 4);
 
       for (const side of [-1, 1] as const) {
-        const leg = new THREE.Mesh(legGeo, rockMat);
-        leg.position.set(side * 0.38, 0.42, 0);
-        const shoulder = new THREE.Mesh(pauldronGeo, rockMat);
-        shoulder.scale.set(1.14, 0.88, 1.0);
-        shoulder.position.set(side * 0.92, 1.82, 0.02);
-        shoulder.rotation.z = -side * 0.25;
+        const thigh = new THREE.Mesh(thighGeo, rockMat);
+        thigh.position.set(side * 0.38, 0.68, 0);
+        const greave = new THREE.Mesh(greaveGeo, trimMat);
+        greave.position.set(side * 0.40, 0.28, 0.04);
+        const knee = new THREE.Mesh(kneeGeo, magmaMat);
+        knee.position.set(side * 0.40, 0.52, 0.22);
+
+        const gHorn = new THREE.Mesh(hornGeo, magmaMat);
+        gHorn.position.set(side * 0.28, 2.46, 0.16);
+        gHorn.rotation.set(0.22, 0, -side * 0.48);
+
+        // Floating layered obsidian shoulder pauldrons + magma vents
+        const shoulder = new THREE.Mesh(pauldronOuterGeo, trimMat);
+        shoulder.position.set(side * 1.04, 1.98, 0.04);
+        shoulder.rotation.z = side * 0.52;
+        const shVent = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), magmaMat);
+        shVent.position.set(side * 0.94, 1.84, 0.28);
+
         const uArm = new THREE.Mesh(uArmGeo, rockMat);
-        uArm.position.set(side * 0.98, 1.28, 0.10);
-        const fArm = new THREE.Mesh(fArmGeo, rockMat);
-        fArm.position.set(side * 1.02, 0.72, 0.22);
-        const knuckle = new THREE.Mesh(ventGeo, magmaMat);
-        knuckle.position.set(side * 1.02, 0.56, 0.30);
-        bodyPivot.add(leg, shoulder, uArm, fArm, knuckle);
+        uArm.position.set(side * 1.02, 1.36, 0.10);
+        const gauntlet = new THREE.Mesh(gauntletGeo, trimMat);
+        gauntlet.position.set(side * 1.06, 0.76, 0.24);
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.042, 6, 6), magmaMat);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.set(side * 1.06, 0.56, 0.26);
+
+        bodyPivot.add(thigh, greave, knee, gHorn, shoulder, shVent, uArm, gauntlet, cuff);
       }
 
       g.add(bodyPivot);
@@ -759,85 +789,155 @@ export class CombatAndMonstersController {
   private buildObsidianTitan(): THREE.Group {
     const g = new THREE.Group();
     const obsidianBody = new THREE.MeshStandardMaterial({
-      color: '#17111d',
-      emissive: '#3a0b1d',
-      emissiveIntensity: 0.45,
-      roughness: 0.38,
-      metalness: 0.55,
+      color: '#15101d',
+      emissive: '#340b1d',
+      emissiveIntensity: 0.42,
+      roughness: 0.34,
+      metalness: 0.64,
+    });
+    const armorPlate = new THREE.MeshStandardMaterial({
+      color: '#261c34',
+      emissive: '#220b28',
+      emissiveIntensity: 0.32,
+      roughness: 0.26,
+      metalness: 0.78,
+    });
+    const goldTrim = new THREE.MeshStandardMaterial({
+      color: '#e6a844',
+      emissive: '#753c0b',
+      emissiveIntensity: 0.35,
+      roughness: 0.24,
+      metalness: 0.88,
     });
     const magmaFissure = new THREE.MeshStandardMaterial({
-      color: '#ff512f',
-      emissive: '#ff3814',
-      emissiveIntensity: 2.6,
-      roughness: 0.2,
+      color: '#ff5d38',
+      emissive: '#ff3414',
+      emissiveIntensity: 2.75,
+      roughness: 0.18,
     });
     const visorMat = new THREE.MeshStandardMaterial({
-      color: '#ff2b55',
+      color: '#ff3666',
       emissive: '#ff123d',
-      emissiveIntensity: 2.9,
+      emissiveIntensity: 3.1,
     });
 
-    // Colossal legs & waist monolith
-    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 1.06, 0.92, 6), obsidianBody);
-    waist.position.y = 1.78;
-    g.add(waist);
+    // Armored waist, tasset plates & colossal tapered greaves
+    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 1.08, 0.96, 6), obsidianBody);
+    waist.position.y = 1.82;
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.085, 6, 6), goldTrim);
+    belt.rotation.x = Math.PI / 2;
+    belt.position.y = 2.04;
+    const frontTasset = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.92, 4), armorPlate);
+    frontTasset.position.set(0, 1.54, 0.88);
+    frontTasset.rotation.x = Math.PI;
+    g.add(waist, belt, frontTasset);
 
-    const legGeo = new THREE.BoxGeometry(0.74, 1.56, 0.82);
-    const pauldronGeo = new THREE.ConeGeometry(0.84, 1.62, 5);
-    const pauldronCapGeo = new THREE.DodecahedronGeometry(0.76, 0);
-    const uArmGeo = new THREE.BoxGeometry(0.54, 1.24, 0.54);
-    const fArmGeo = new THREE.BoxGeometry(0.68, 1.32, 0.68);
-    const cuffGeo = new THREE.BoxGeometry(0.74, 0.18, 0.74);
-    const hornGeo = new THREE.ConeGeometry(0.18, 1.28, 5);
+    const thighGeo = new THREE.CylinderGeometry(0.42, 0.34, 0.94, 6);
+    const greaveGeo = new THREE.CylinderGeometry(0.38, 0.48, 0.96, 6);
+    const kneePlateGeo = new THREE.OctahedronGeometry(0.28, 0);
+    const pauldronGeo = new THREE.ConeGeometry(0.96, 1.88, 5);
+    const pauldronCapGeo = new THREE.DodecahedronGeometry(0.82, 0);
+    const uArmGeo = new THREE.CylinderGeometry(0.32, 0.26, 1.24, 6);
+    const fArmGeo = new THREE.CylinderGeometry(0.38, 0.46, 1.38, 6);
+    const bladeFinGeo = new THREE.ConeGeometry(0.18, 1.15, 4);
+    const hornGeo = new THREE.ConeGeometry(0.18, 1.52, 5);
+    const subHornGeo = new THREE.ConeGeometry(0.11, 0.96, 4);
 
     for (const side of [-1, 1] as const) {
-      const leg = new THREE.Mesh(legGeo, obsidianBody);
-      leg.position.set(side * 0.76, 0.78, 0);
-      const pauldron = new THREE.Mesh(pauldronGeo, obsidianBody);
-      pauldron.position.set(side * 1.88, 3.88, 0);
-      pauldron.rotation.z = side * 0.45;
+      const thigh = new THREE.Mesh(thighGeo, obsidianBody);
+      thigh.position.set(side * 0.76, 1.28, 0);
+      const greave = new THREE.Mesh(greaveGeo, armorPlate);
+      greave.position.set(side * 0.78, 0.48, 0.08);
+      const knee = new THREE.Mesh(kneePlateGeo, magmaFissure);
+      knee.position.set(side * 0.78, 0.96, 0.42);
+      const ankleRing = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.055, 6, 6), goldTrim);
+      ankleRing.rotation.x = Math.PI / 2;
+      ankleRing.position.set(side * 0.78, 0.22, 0.08);
+
+      // Floating detached armored shoulder pauldrons + glowing shoulder cores
+      const pauldron = new THREE.Mesh(pauldronGeo, armorPlate);
+      pauldron.position.set(side * 2.12, 4.02, 0);
+      pauldron.rotation.z = side * 0.48;
+      const pauldronRim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.06, 6, 6), goldTrim);
+      pauldronRim.position.set(side * 1.98, 3.74, 0);
+      pauldronRim.rotation.set(Math.PI / 2, 0, side * 0.48);
       const pauldronCap = new THREE.Mesh(pauldronCapGeo, obsidianBody);
-      pauldronCap.position.set(side * 1.72, 3.68, 0.06);
-      const shoulderVent = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), magmaFissure);
-      shoulderVent.position.set(side * 1.62, 3.55, 0.45);
+      pauldronCap.position.set(side * 1.84, 3.72, 0.06);
+      const shoulderVent = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), magmaFissure);
+      shoulderVent.position.set(side * 1.78, 3.64, 0.56);
 
+      // Articulated armored arms + glowing forearm energy blades
       const uArm = new THREE.Mesh(uArmGeo, obsidianBody);
-      uArm.position.set(side * 1.98, 2.75, 0.12);
-      const fArm = new THREE.Mesh(fArmGeo, obsidianBody);
-      fArm.position.set(side * 2.08, 1.55, 0.32);
-      const cuff = new THREE.Mesh(cuffGeo, magmaFissure);
-      cuff.position.set(side * 2.08, 1.28, 0.34);
+      uArm.position.set(side * 2.04, 2.78, 0.12);
+      const fArm = new THREE.Mesh(fArmGeo, armorPlate);
+      fArm.position.set(side * 2.14, 1.56, 0.34);
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.07, 6, 6), magmaFissure);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(side * 2.14, 1.18, 0.36);
+      const armBlade = new THREE.Mesh(bladeFinGeo, magmaFissure);
+      armBlade.position.set(side * 2.48, 1.52, 0.28);
+      armBlade.rotation.z = -side * 0.38;
 
+      // Dual swept volcanic oni horns on crown helm
       const horn = new THREE.Mesh(hornGeo, magmaFissure);
-      horn.position.set(side * 0.50, 5.15, 0.08);
-      horn.rotation.set(0.24, 0, -side * 0.36);
+      horn.position.set(side * 0.58, 5.34, 0.04);
+      horn.rotation.set(0.28, 0, -side * 0.42);
+      const subHorn = new THREE.Mesh(subHornGeo, goldTrim);
+      subHorn.position.set(side * 0.42, 4.92, 0.32);
+      subHorn.rotation.set(0.52, 0, -side * 0.58);
 
-      g.add(leg, pauldron, pauldronCap, shoulderVent, uArm, fArm, cuff, horn);
+      g.add(
+        thigh,
+        greave,
+        knee,
+        ankleRing,
+        pauldron,
+        pauldronRim,
+        pauldronCap,
+        shoulderVent,
+        uArm,
+        fArm,
+        cuff,
+        armBlade,
+        horn,
+        subHorn
+      );
     }
 
-    // Towering volcanic torso & magma fissures
+    // Towering sculpted obsidian breastplate, rib vents & burning heart core
     const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.48, 0), obsidianBody);
-    torso.scale.set(1.24, 1.15, 0.92);
-    torso.position.y = 2.96;
-    const magmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.84, 0), magmaFissure);
-    magmaCore.position.set(0, 2.98, 0.64);
-    const fissure1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.16, 1.38), magmaFissure);
-    fissure1.position.set(0, 2.95, 0.12);
-    fissure1.rotation.z = 0.45;
-    const fissure2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.16, 1.38), magmaFissure);
-    fissure2.position.set(0, 2.95, 0.12);
-    fissure2.rotation.z = -0.45;
+    torso.scale.set(1.26, 1.16, 0.92);
+    torso.position.y = 3.04;
+    const chestArmor = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 0.96, 1.48, 6), armorPlate);
+    chestArmor.position.set(0, 3.16, 0.24);
+    chestArmor.scale.set(1.18, 1.0, 0.68);
+    const magmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.76, 0), magmaFissure);
+    magmaCore.position.set(0, 3.16, 0.92);
+    const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.075, 6, 6), goldTrim);
+    coreRing.position.set(0, 3.16, 0.88);
+    const fissure1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.38), magmaFissure);
+    fissure1.position.set(0, 3.12, 0.18);
+    fissure1.rotation.z = 0.48;
+    const fissure2 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 1.38), magmaFissure);
+    fissure2.position.set(0, 3.12, 0.18);
+    fissure2.rotation.z = -0.48;
 
-    // Horned monolith head
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.06, 0.82), obsidianBody);
-    head.position.set(0, 4.46, 0.14);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.14, 0.12), visorMat);
-    visor.position.set(0, 4.48, 0.54);
+    // Sculpted Armored Oni / Mecha Crown Helm + Glowing Slanted Visor
+    const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), armorPlate);
+    head.scale.set(0.96, 1.18, 0.98);
+    head.position.set(0, 4.58, 0.16);
+    const browPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.56, 0.22, 6), goldTrim);
+    browPlate.position.set(0, 4.86, 0.24);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.13, 0.16), visorMat);
+    visor.position.set(0, 4.60, 0.68);
+    const centerCrest = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.84, 4), goldTrim);
+    centerCrest.position.set(0, 5.28, 0.32);
+    centerCrest.rotation.x = 0.28;
 
-    // Orbiting counter-rotating runic rings with diamond nodes
+    // Orbiting counter-rotating runic rings with diamond nodes + dorsal volcanic halo
     const makeRunicRing = (radius: number, tube: number, color: string, nodes: number) => {
       const rGroup = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
       rGroup.add(new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 36), mat));
       const nodeGeo = new THREE.OctahedronGeometry(tube * 2.4, 0);
       for (let i = 0; i < nodes; i++) {
@@ -849,15 +949,32 @@ export class CombatAndMonstersController {
       return rGroup;
     };
 
-    const ringOuter = makeRunicRing(2.68, 0.075, '#ff6e42', 6);
-    ringOuter.position.y = 2.85;
+    const ringOuter = makeRunicRing(2.82, 0.08, '#ff7340', 8);
+    ringOuter.position.y = 3.05;
     ringOuter.rotation.x = Math.PI / 2.6;
 
-    const ringInner = makeRunicRing(2.14, 0.06, '#ff335f', 4);
-    ringInner.position.y = 3.08;
+    const ringInner = makeRunicRing(2.22, 0.065, '#ff3362', 6);
+    ringInner.position.y = 3.24;
     ringInner.rotation.set(-Math.PI / 3.0, 0, 0.36);
 
-    g.add(torso, magmaCore, fissure1, fissure2, head, visor, ringOuter, ringInner);
+    const dorsalHalo = makeRunicRing(1.65, 0.06, '#ffbd4a', 6);
+    dorsalHalo.position.set(0, 4.25, -0.82);
+
+    g.add(
+      torso,
+      chestArmor,
+      magmaCore,
+      coreRing,
+      fissure1,
+      fissure2,
+      head,
+      browPlate,
+      visor,
+      centerCrest,
+      ringOuter,
+      ringInner,
+      dorsalHalo
+    );
     this.enableOpaqueShadows(g);
     g.userData = { ringOuter, ringInner, magmaCore };
     return g;

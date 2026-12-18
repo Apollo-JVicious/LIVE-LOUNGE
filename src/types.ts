@@ -180,7 +180,7 @@ export const VIBE_PRESETS: Record<VibeId, VibePresetMeta> = {
     synergyShort: 'Solar',
     synergyFull: 'Solar Flare',
     accentHex: '#f8ad3d',
-    stemFile: assetUrl('assets/audio/SW_Stem_GoldenLounge.wav'),
+    stemFile: assetUrl('assets/audio/SW_Stem_GoldenLounge.mp3'),
   },
   lofi_chill: {
     id: 'lofi_chill',
@@ -188,7 +188,7 @@ export const VIBE_PRESETS: Record<VibeId, VibePresetMeta> = {
     synergyShort: 'Low-G',
     synergyFull: 'Low-G Groove',
     accentHex: '#6bdaf5',
-    stemFile: assetUrl('assets/audio/SW_Stem_LofiChill.wav'),
+    stemFile: assetUrl('assets/audio/SW_Stem_LofiChill.mp3'),
   },
   midnight_vibe: {
     id: 'midnight_vibe',
@@ -196,7 +196,7 @@ export const VIBE_PRESETS: Record<VibeId, VibePresetMeta> = {
     synergyShort: 'Overdrive',
     synergyFull: 'Cyber Overdrive',
     accentHex: '#c270ff',
-    stemFile: assetUrl('assets/audio/SW_Stem_MidnightVibe.wav'),
+    stemFile: assetUrl('assets/audio/SW_Stem_MidnightVibe.mp3'),
   },
   studio_focus: {
     id: 'studio_focus',
@@ -204,7 +204,7 @@ export const VIBE_PRESETS: Record<VibeId, VibePresetMeta> = {
     synergyShort: 'Zen',
     synergyFull: 'Precision Zen',
     accentHex: '#7aebA3',
-    stemFile: assetUrl('assets/audio/SW_Stem_StudioFocus.wav'),
+    stemFile: assetUrl('assets/audio/SW_Stem_StudioFocus.mp3'),
   },
 };
 

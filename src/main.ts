@@ -546,35 +546,44 @@ export class KimukiThreeApp {
     if (hudRoot) hudRoot.style.visibility = 'hidden';
     this.avatar.plumbob.visible = false;
 
-    const report = this.runAnatomicalQa();
-    if (!report) return;
+    const panel = document.createElement('aside');
+    panel.id = 'anatomical-qa-panel';
+    panel.style.cssText =
+      'position:fixed;left:14px;top:14px;bottom:14px;width:min(490px,46vw);z-index:20000;overflow:auto;padding:14px 16px;background:rgba(10,14,26,0.92);border:1px solid rgba(92,242,226,0.5);border-left:4px solid #3df2a7;color:#f4f7ff;font:12.5px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,0.6)';
 
-    const specs = buildKimukiQaSpecs(
+    const header = document.createElement('div');
+    header.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:8px';
+    panel.appendChild(header);
+
+    const outfitRow = document.createElement('div');
+    outfitRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px';
+    panel.appendChild(outfitRow);
+
+    const poseLabel = document.createElement('div');
+    poseLabel.id = 'qa-diag-pose';
+    poseLabel.style.cssText = 'margin-bottom:8px;color:#7ff8ff';
+    panel.appendChild(poseLabel);
+
+    const btnWrap = document.createElement('div');
+    btnWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px';
+    panel.appendChild(btnWrap);
+
+    const pre = document.createElement('pre');
+    pre.id = 'qa-report-json';
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;font-size:11px;color:#d6e4ff';
+    panel.appendChild(pre);
+    document.body.appendChild(panel);
+
+    let activeSpecs = buildKimukiQaSpecs(
       this.avatar,
       (style, elapsed, progress, dt) => applyStoryCutscenePose(vrm, style, elapsed, progress, dt),
       (t, dt) => this.opening.applySitPoseSample(this, t, dt, false)
     );
 
-    const panel = document.createElement('aside');
-    panel.id = 'anatomical-qa-panel';
-    panel.style.cssText =
-      'position:fixed;left:14px;top:14px;bottom:14px;width:min(490px,46vw);z-index:20000;overflow:auto;padding:14px 16px;background:rgba(10,14,26,0.92);border:1px solid rgba(92,242,226,0.5);border-left:4px solid ' +
-      (report.passed ? '#3df2a7' : '#ff556c') +
-      ';color:#f4f7ff;font:12.5px/1.45 ui-monospace,Consolas,monospace;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,0.6)';
-
-    const header = document.createElement('div');
-    header.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:8px';
-    header.textContent = `ANATOMICAL QA (A1-A5): ${report.passed ? 'PASSED' : 'FAILED'} · ${report.totalShots - report.failingShots}/${report.totalShots} shots clean · ${report.totalViolations} violations`;
-    panel.appendChild(header);
-
-    const poseLabel = document.createElement('div');
-    poseLabel.id = 'qa-diag-pose';
-    poseLabel.style.cssText = 'margin-bottom:8px;color:#7ff8ff';
-    poseLabel.textContent = 'A5 Front-3/4 Diag: Click any shot below to inspect unoccluded sternum view';
-    panel.appendChild(poseLabel);
-
     const inspectShot = (shotId: string, frameFrac = 0.5) => {
-      const spec = specs.find((s) => s.id === shotId);
+      const liveVrm = this.avatar.sceneRig;
+      if (!liveVrm) return;
+      const spec = activeSpecs.find((s) => s.id === shotId);
       if (!spec) return;
       this.qaFreezePose = true;
       this.avatar.root.position.set(0, 0.08, 12.5);
@@ -583,53 +592,122 @@ export class KimukiThreeApp {
       for (let f = 0; f <= targetFrame; f++) {
         spec.step(f, spec.frames);
       }
-      positionFront34DiagCamera(vrm, this.avatar.root, this.camera, 1);
-      poseLabel.textContent = `A5 Front-3/4 Diag: ${shotId} (frame ${targetFrame}/${spec.frames - 1})`;
+      positionFront34DiagCamera(liveVrm, this.avatar.root, this.camera, 1);
+      poseLabel.textContent = `A5 Front-3/4 Diag [${this.avatar.currentOutfit}]: ${shotId} (frame ${targetFrame}/${spec.frames - 1})`;
     };
 
-    const btnWrap = document.createElement('div');
-    btnWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px';
-    for (const sh of report.shots) {
+    const renderSingleReport = (outfit: OutfitId, report: AnatomicalQaReport) => {
+      const liveVrm = this.avatar.sceneRig!;
+      activeSpecs = buildKimukiQaSpecs(
+        this.avatar,
+        (style, elapsed, progress, dt) => applyStoryCutscenePose(liveVrm, style, elapsed, progress, dt),
+        (t, dt) => this.opening.applySitPoseSample(this, t, dt, false)
+      );
+      panel.style.borderLeftColor = report.passed ? '#3df2a7' : '#ff556c';
+      header.textContent = `ANATOMICAL QA (A1-A5) [${outfit.toUpperCase()}]: ${report.passed ? 'PASSED' : 'FAILED'} · ${report.totalShots - report.failingShots}/${report.totalShots} shots clean · ${report.totalViolations} violations`;
+      btnWrap.replaceChildren();
+      for (const sh of report.shots) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = `${sh.passed ? '✓' : '✕'} ${sh.shot}`;
+        b.style.cssText =
+          'cursor:pointer;padding:3px 7px;border-radius:4px;font:11.5px ui-monospace,Consolas,monospace;color:#fff;border:1px solid ' +
+          (sh.passed ? 'rgba(61,242,167,0.5)' : 'rgba(255,85,108,0.85)') +
+          ';background:' +
+          (sh.passed ? 'rgba(24,58,52,0.8)' : 'rgba(110,20,38,0.88)');
+        b.onclick = () => inspectShot(sh.shot, 0.5);
+        btnWrap.appendChild(b);
+      }
+      pre.textContent = JSON.stringify(
+        {
+          outfit,
+          passed: report.passed,
+          totalShots: report.totalShots,
+          failingShots: report.failingShots,
+          totalViolations: report.totalViolations,
+          failingDetails: report.shots.filter((s) => !s.passed),
+          passingSummary: report.shots
+            .filter((s) => s.passed)
+            .map((s) => `${s.shot} (minU=${s.minEllipsoidU}, maxWr=${s.maxWristBendDeg}°)`)
+            .join(', '),
+        },
+        null,
+        2
+      );
+      const firstFail = report.shots.find((s) => !s.passed);
+      if (firstFail) {
+        const firstV = report.violations.find((v) => v.shot === firstFail.shot);
+        const frac = firstV ? firstV.frame / Math.max(1, firstFail.framesSampled - 1) : 0.5;
+        inspectShot(firstFail.shot, frac);
+      } else {
+        inspectShot('loco_idle_sword_seal', 0.5);
+      }
+    };
+
+    const switchAndAuditOutfit = async (outfit: OutfitId) => {
+      poseLabel.textContent = `Loading VRM outfit "${outfit}" and running 28-shot A1-A5 audit...`;
+      await this.avatar.setOutfit(outfit);
+      const r = this.runAnatomicalQa();
+      if (r) renderSingleReport(outfit, r);
+    };
+
+    const auditAllOutfits = async () => {
+      const results: Array<{
+        outfit: OutfitId;
+        passed: boolean;
+        totalShots: number;
+        failingShots: number;
+        totalViolations: number;
+        worstMinU: number;
+        maxWristDeg: number;
+      }> = [];
+      for (const oid of ['default', 'knit', 'studio'] as OutfitId[]) {
+        poseLabel.textContent = `Multi-Outfit QA: loading & auditing "${oid}"...`;
+        await this.avatar.setOutfit(oid);
+        const r = this.runAnatomicalQa();
+        if (r) {
+          results.push({
+            outfit: oid,
+            passed: r.passed,
+            totalShots: r.totalShots,
+            failingShots: r.failingShots,
+            totalViolations: r.totalViolations,
+            worstMinU: Math.min(...r.shots.map((s) => s.minEllipsoidU)),
+            maxWristDeg: Math.max(...r.shots.map((s) => s.maxWristBendDeg)),
+          });
+          if (oid === 'studio') renderSingleReport(oid, r);
+        }
+      }
+      const totalShots = results.reduce((a, b) => a + b.totalShots, 0);
+      const totalViolations = results.reduce((a, b) => a + b.totalViolations, 0);
+      const allPassed = results.every((x) => x.passed);
+      panel.style.borderLeftColor = allPassed ? '#3df2a7' : '#ff556c';
+      header.textContent = `MULTI-OUTFIT QA (A1-A5): ${allPassed ? 'PASSED' : 'FAILED'} · ${totalShots - results.reduce((a, b) => a + b.failingShots, 0)}/${totalShots} shots clean · ${totalViolations} violations`;
+      pre.textContent = JSON.stringify({ passed: allPassed, totalShots, totalViolations, outfits: results }, null, 2);
+      inspectShot('loco_idle_sword_seal', 0.5);
+    };
+
+    const mkOutfitBtn = (lbl: string, fn: () => void, accent = false) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = `${sh.passed ? '✓' : '✕'} ${sh.shot}`;
+      b.textContent = lbl;
       b.style.cssText =
-        'cursor:pointer;padding:3px 7px;border-radius:4px;font:11.5px ui-monospace,Consolas,monospace;color:#fff;border:1px solid ' +
-        (sh.passed ? 'rgba(61,242,167,0.5)' : 'rgba(255,85,108,0.85)') +
+        'cursor:pointer;padding:5px 9px;border-radius:4px;font:700 11.5px ui-monospace,Consolas,monospace;color:#fff;border:1px solid ' +
+        (accent ? '#f8ad3d' : 'rgba(92,242,226,0.65)') +
         ';background:' +
-        (sh.passed ? 'rgba(24,58,52,0.8)' : 'rgba(110,20,38,0.88)');
-      b.onclick = () => inspectShot(sh.shot, 0.5);
-      btnWrap.appendChild(b);
-    }
-    panel.appendChild(btnWrap);
-
-    const pre = document.createElement('pre');
-    pre.id = 'qa-report-json';
-    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;margin:0;font-size:11px;color:#d6e4ff';
-    const compact = {
-      passed: report.passed,
-      totalShots: report.totalShots,
-      failingShots: report.failingShots,
-      totalViolations: report.totalViolations,
-      failingDetails: report.shots.filter((s) => !s.passed),
-      passingSummary: report.shots
-        .filter((s) => s.passed)
-        .map((s) => `${s.shot} (minU=${s.minEllipsoidU}, maxWr=${s.maxWristBendDeg}°)`)
-        .join(', '),
+        (accent ? 'rgba(130,82,18,0.88)' : 'rgba(20,38,60,0.9)');
+      b.onclick = fn;
+      return b;
     };
-    pre.textContent = JSON.stringify(compact, null, 2);
-    panel.appendChild(pre);
-    document.body.appendChild(panel);
+    outfitRow.append(
+      mkOutfitBtn('Outfit: Default', () => void switchAndAuditOutfit('default')),
+      mkOutfitBtn('Outfit: Knit', () => void switchAndAuditOutfit('knit')),
+      mkOutfitBtn('Outfit: Studio', () => void switchAndAuditOutfit('studio')),
+      mkOutfitBtn('Audit All 3 Outfits (84 Shots)', () => void auditAllOutfits(), true)
+    );
 
-    // Automatically frame the first failing shot (or sword seal if all passed!) in Front-3/4 A5 view
-    const firstFail = report.shots.find((s) => !s.passed);
-    if (firstFail) {
-      const firstV = report.violations.find((v) => v.shot === firstFail.shot);
-      const frac = firstV ? firstV.frame / Math.max(1, firstFail.framesSampled - 1) : 0.5;
-      inspectShot(firstFail.shot, frac);
-    } else {
-      inspectShot('loco_idle_sword_seal', 0.5);
-    }
+    const initialReport = this.runAnatomicalQa();
+    if (initialReport) renderSingleReport(this.avatar.currentOutfit, initialReport);
   }
 
   private getCutsceneContext(): StoryCutsceneContext {
@@ -981,7 +1059,7 @@ export class KimukiThreeApp {
     const gained = this.combat.healPlayer(45);
     this.spawnWorldPopup(this.player.pos, `+${gained} HP`, 'shard', 1.7);
     this.showToast(`Resonance Heal +${gained} HP!`, 2.2);
-    void this.companion.playSfx('SW_SFX_UiChime.wav');
+    void this.companion.playSfx('SW_SFX_UiChime.mp3');
   }
 
   public trackStoryObjective(): void {
@@ -1018,14 +1096,14 @@ export class KimukiThreeApp {
         gained > 0 ? `☕ Bean There Espresso: +${gained} HP · +15 Spirit!` : `☕ Espresso sipped · ${this.statusLine}`,
         2.6
       );
-      void this.companion.playSfx('SW_SFX_CoffeeSip.wav');
+      void this.companion.playSfx('SW_SFX_CoffeeSip.mp3');
     } else if (act === 'laptop') {
       this.hud.toggleDrawer('quests', true);
     } else if (act === 'window') {
       this.cycleVibe();
-      void this.companion.playSfx('SW_SFX_WindowChime.wav');
+      void this.companion.playSfx('SW_SFX_WindowChime.mp3');
     } else if (act === 'vinyl') {
-      void this.companion.playSfx('SW_SFX_TurntableNeedle.wav');
+      void this.companion.playSfx('SW_SFX_TurntableNeedle.mp3');
       void this.companion.toggleMusic();
     }
   }
@@ -1130,7 +1208,7 @@ export class KimukiThreeApp {
       this.statusLine = 'Floor 5 Loft · Lounging on Teal Velvet Sofa';
       this.spawnWorldPopup(this.player.pos, gained > 0 ? `+${gained} HP · Rested` : '🛋 Cozy Rest +25 Spirit', 'shard', 1.8);
       this.showToast('🛋 Lounging on Teal Velvet Sofa · Full HP & +25 Spirit!', 2.8);
-      void this.companion.playSfx('SW_SFX_UiChime.wav');
+      void this.companion.playSfx('SW_SFX_UiChime.mp3');
       return true;
     }
     if (c.kind === 'desk_lamp') {
@@ -1141,7 +1219,7 @@ export class KimukiThreeApp {
       } else {
         this.showToast('💡 Toggled Studio Brass Lamp', 2.0);
       }
-      void this.companion.playSfx('SW_SFX_UiChime.wav');
+      void this.companion.playSfx('SW_SFX_UiChime.mp3');
       return true;
     }
     if (c.kind === 'window') {
@@ -1166,7 +1244,7 @@ export class KimukiThreeApp {
       this.story.addResonance(10);
       this.showReply(`📚 ${entry.title}: ${entry.body}`, 8.5);
       this.showToast(`Read "${entry.title}" · +10 Spirit`, 2.6);
-      void this.companion.playSfx('SW_SFX_UiChime.wav');
+      void this.companion.playSfx('SW_SFX_UiChime.mp3');
       return true;
     }
     if (c.kind === 'plant') {
@@ -1179,14 +1257,14 @@ export class KimukiThreeApp {
       } else {
         this.showToast('🪴 Monstera Plant looks lush and thriving!', 2.0);
       }
-      void this.companion.playSfx('SW_SFX_UiChime.wav');
+      void this.companion.playSfx('SW_SFX_UiChime.mp3');
       return true;
     }
     if (c.kind === 'pet_store') {
       this.story.addResonance(10);
       this.showReply('Harbor Pet Store: Three sleepy tuxedo cats blink at you from the warm display window.', 5.5);
       this.showToast('🐾 Visited Harbor Pet Store · +10 Spirit', 2.2);
-      void this.companion.playSfx('SW_SFX_UiChime.wav');
+      void this.companion.playSfx('SW_SFX_UiChime.mp3');
       return true;
     }
     if (c.kind === 'civilian') {
@@ -1341,7 +1419,7 @@ export class KimukiThreeApp {
         this.story.recordShard(collectedCount);
         this.showToast('Collected Astral Shard! +35✦ · +45 XP', 2.8);
         this.spawnWorldPopup(shardPos, '+35✦ +45 XP', 'shard', 0.9);
-        void this.companion.playSfx('SW_SFX_UiChime.wav');
+        void this.companion.playSfx('SW_SFX_UiChime.mp3');
       }
     }
 
@@ -1354,7 +1432,7 @@ export class KimukiThreeApp {
         this.story.recordWaystone(ws.id, ws.name);
         this.showToast(`SYNCED ${ws.name.toUpperCase()}! +100✦ · +80 XP`, 3.2);
         this.spawnWorldPopup(wsPos, `+100✦ ${ws.name}`, 'waystone', 2.0);
-        void this.companion.playSfx('SW_SFX_WindowChime.wav');
+        void this.companion.playSfx('SW_SFX_WindowChime.mp3');
       }
     }
   }

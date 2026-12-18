@@ -723,6 +723,7 @@ export class HudController {
       ['K · Alt / R', 'Spider Crawl · Web-Zip'],
       ['Left-Click / [J] (Rebindable) · O', 'Pure Attack (Zero Move/Turn) · Sheathe/Draw Blade'],
       ['[Q] Martial Arts 4-Hit Chi', 'Flash Jab → Dragon Knee → Mawashi Roundhouse → 360° Tornado Kick (+60% Spirit & Poise Break)'],
+      ['Perfect Dodge & Counter', 'Dash [Alt/R/Zip] during enemy telegraph → Slow-Mo + [Q] Flash Counter-Kick (2.2× CRIT) · Practice on Roof Dojo!'],
       ['Weapon Arts & Leveling', 'Lv.1 Psychic Remote; Lv.2 Astral Katana (1⚔); Lv.3 Wave Mastery; Lv.4 Overdrive; Lv.5 Dual-Wield (2⚔); Lv.8 Tri-Blade (3⚔)'],
       ['Abilities & Cooldowns', '[F] Pulse (15 Spirit) · [Z] Gravity Vortex (25 Spirit) · [X] Starfall (35 Spirit)'],
       ['Emerald Safe Zone & Chill', 'Green plaza ring blocks attacks & heals +HP/Spirit · ☕ Chill pauses Kaiju'],

@@ -1612,7 +1612,63 @@ export class WorldBuilder implements WorldCollision {
     this.group.add(rail);
     const rngRoof = mulberry32(888);
     this.buildSculptedTree(-5.4, roofY, -2.5, rngRoof, true, 0.68);
-    this.buildBench(2.4, roofY, 2.2, Math.PI);
+    this.buildBench(4.9, roofY, 2.0, Math.PI);
+
+    // Rooftop Martial Arts Dojo (Tatami Sparring Mat + Lantern Torii Arch overlooking Harbor Bay)
+    const dojoGroup = new THREE.Group();
+    dojoGroup.position.set(0, roofY, 2.15);
+    const matBorder = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.035, 3.8),
+      this.mats.std({ color: '#1b2640', roughness: 0.88 })
+    );
+    matBorder.position.y = 0.018;
+    matBorder.receiveShadow = true;
+    const tatamiMat = this.mats.std({ color: '#c9c298', roughness: 0.92 });
+    for (let tx = -1; tx <= 1; tx++) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.042, 3.46), tatamiMat);
+      panel.position.set(tx * 1.62, 0.022, 0);
+      panel.receiveShadow = true;
+      dojoGroup.add(panel);
+    }
+    // Sparring ring chalk border + twin lantern dojo gate posts
+    const ringMat = this.mats.std({
+      color: '#f7d16c',
+      emissive: '#c48a1c',
+      emissiveIntensity: 0.45,
+      roughness: 0.6,
+    });
+    const dojoRing = new THREE.Mesh(new THREE.RingGeometry(1.38, 1.46, 36), ringMat);
+    dojoRing.rotation.x = -Math.PI / 2;
+    dojoRing.position.set(0, 0.048, 0.45);
+    dojoGroup.add(matBorder, dojoRing);
+
+    const dojoLanternMat = this.mats.std({
+      color: '#fff3cf',
+      emissive: '#ffaa38',
+      emissiveIntensity: 2.0,
+      roughness: 0.35,
+    });
+    for (const sx of [-2.45, 2.45]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.1, 8), this.mats.woodDark);
+      post.position.set(sx, 1.55, 1.78);
+      post.castShadow = true;
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.24, 8), this.mats.obsidianRock);
+      plinth.position.set(sx, 0.12, 1.78);
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), dojoLanternMat);
+      lantern.scale.set(1.0, 1.3, 1.0);
+      lantern.position.set(sx, 2.48, 1.55);
+      dojoGroup.add(post, plinth, lantern);
+    }
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.18, 0.22), this.mats.vermilion);
+    lintel.position.set(0, 3.06, 1.78);
+    lintel.castShadow = true;
+    const dojoSign = new THREE.Mesh(
+      new THREE.BoxGeometry(2.25, 0.58, 0.14),
+      this.mats.createSignMaterial('SKY DOJO', '#171a26', '#ffe49e', '#f5a638')
+    );
+    dojoSign.position.set(0, 3.46, 1.78);
+    dojoGroup.add(lintel, dojoSign);
+    this.group.add(dojoGroup);
   }
 
   private buildSakuraBoulevard(): void {

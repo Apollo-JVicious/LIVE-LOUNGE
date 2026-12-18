@@ -351,11 +351,7 @@ export class KimukiThreeApp {
       toggleSword: () => this.toggleSword(),
       toggleSpider: () => this.toggleSpider(),
       blast: () => this.triggerPulseBlast(),
-      webZip: () => {
-        this.avatar.triggerDashAnim();
-        this.companion.playDashSfx();
-        this.player.webZipOrDash(this.world, this.input.yaw, (msg) => this.showToast(msg, 1.8));
-      },
+      webZip: () => this.performWebZipOrDash(),
       starfall: () => this.triggerStarfallStrike(),
       vortex: () => this.triggerGravityVortex(),
       tk: () => {
@@ -426,11 +422,7 @@ export class KimukiThreeApp {
         toggleSword: () => this.toggleSword(),
         swordSlash: () => this.doSwordSlash(),
         martialStrike: () => this.doMartialStrike(),
-        webZipOrDash: () => {
-          this.avatar.triggerDashAnim();
-          this.companion.playDashSfx();
-          this.player.webZipOrDash(this.world, this.input.yaw, (msg) => this.showToast(msg, 1.8));
-        },
+        webZipOrDash: () => this.performWebZipOrDash(),
         pulseBlast: () => this.triggerPulseBlast(),
         telekinesis: () => {
           this.avatar.triggerTkAnim();
@@ -963,6 +955,21 @@ export class KimukiThreeApp {
     if (res.didSlash) this.applySlashFeedback(res);
   }
 
+  public performWebZipOrDash(): void {
+    this.avatar.triggerDashAnim();
+    const pd = this.combat.tryTriggerPerfectDodge(this.player.pos);
+    if (pd.triggered) {
+      this.companion.playPerfectDodgeSfx();
+      this.lighting.triggerImpactFlash(0.88, '#6cf7ff');
+      this.spawnWorldPopup(this.player.pos, '⚡ PERFECT DODGE!', 'waystone', 2.05);
+      this.player.webZipOrDash(this.world, this.input.yaw, () => undefined);
+      this.showToast(`⚡ PERFECT DODGE (${pd.sourceLabel})! Press [Q] for FLASH COUNTER-KICK!`, 2.6);
+      return;
+    }
+    this.companion.playDashSfx();
+    this.player.webZipOrDash(this.world, this.input.yaw, (msg) => this.showToast(msg, 1.8));
+  }
+
   public doMartialStrike(explicitTarget?: THREE.Vector3 | null): void {
     if (this.sailingBuilder.isSailing) return;
     const res = this.combat.requestMartialStrike(
@@ -990,7 +997,10 @@ export class KimukiThreeApp {
 
     this.avatar.triggerMartialAnim(res.stage);
     this.companion.playMartialStrikeSfx(res.stage, res.hitCount > 0, res.killedCount > 0);
-    if (res.hitCount > 0) {
+    if (res.isCounterKick) {
+      this.spawnWorldPopup(this.player.pos, '⚡ FLASH COUNTER-KICK!', 'crit', 2.15);
+      this.lighting.triggerImpactFlash(0.92, '#ffd052');
+    } else if (res.hitCount > 0) {
       this.lighting.triggerImpactFlash(
         res.killedCount > 0 || res.stage === 4 ? 0.86 : 0.48,
         res.stage >= 3 ? '#ffd052' : '#7ef7ff'
@@ -1189,10 +1199,11 @@ export class KimukiThreeApp {
   }
 
   private isPeacefulNonBattleMode(): boolean {
+    const onRoofDojo = this.currentZone === 'rooftop' || this.player.pos.y >= 17.0;
+    if (onRoofDojo) return false;
     return (
       this.player.pos.y > 10.0 ||
       this.currentZone === 'loft' ||
-      this.currentZone === 'rooftop' ||
       ((this.chillMode || this.combat.isInsideSafeRing(this.player.pos)) && !this.combat.swordEquipped)
     );
   }
@@ -1353,7 +1364,7 @@ export class KimukiThreeApp {
     const monsterTargets = this.combat.getMonsterRaycastTargets();
     const kaijuTarget = this.kaiju.getKaijuRaycastTarget();
     if (kaijuTarget) monsterTargets.push(kaijuTarget);
-    if (monsterTargets.length > 0 && this.player.pos.y <= 10.0) {
+    if (monsterTargets.length > 0 && (this.player.pos.y <= 10.0 || this.player.pos.y >= 17.0)) {
       const mHits = this.raycaster.intersectObjects(monsterTargets, true);
       if (mHits.length > 0 && mHits[0].distance <= 48.0) {
         const targetPos =

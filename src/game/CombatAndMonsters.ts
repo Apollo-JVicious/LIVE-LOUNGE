@@ -25,7 +25,13 @@ export interface MartialExecutionResult {
   hitCount: number;
   killedCount: number;
   lungeSpeed: number;
+  isCounterKick?: boolean;
   message: string;
+}
+
+export interface PerfectDodgeResult {
+  triggered: boolean;
+  sourceLabel: string;
 }
 
 interface MonsterActor {
@@ -124,6 +130,28 @@ export class CombatAndMonstersController {
   public readonly monsters: MonsterActor[] = [];
   public bossGroup: THREE.Group;
   public readonly bossSpawn = new THREE.Vector3(-32, 0.25, 52);
+
+  // Interactive Rooftop Sky Dojo Wing-Chun Training Dummy (Muk Yan Jong)
+  public readonly dojoDummyPos = new THREE.Vector3(0, 17.6, 2.6);
+  private dojoDummyGroup!: THREE.Group;
+  private dojoDummyPivot!: THREE.Group;
+  private dojoTelegraphRing!: THREE.Mesh;
+  private dojoRockX = 0;
+  private dojoRockZ = 0;
+  private dojoRockVelX = 0;
+  private dojoRockVelZ = 0;
+  private dojoHitFlashTimer = 0;
+  private dojoComboHits = 0;
+  private dojoComboDmg = 0;
+  private dojoComboResetTtl = 0;
+  private dojoTelegraphCycle = 2.6;
+  private dojoTelegraphTimer = 0;
+
+  // Perfect Dodge Slow-Mo & Flash Counter-Kick state
+  public perfectDodgeSlowTimer = 0;
+  public dodgeInvulnTimer = 0;
+  public counterKickWindow = 0;
+  private perfectDodgeCooldown = 0;
 
   private readonly psychicRoot = new THREE.Group();
   private readonly bladeMesh: THREE.Group;
@@ -317,6 +345,89 @@ export class CombatAndMonstersController {
     this.bossGroup = this.buildObsidianTitan();
     this.bossGroup.position.copy(this.bossSpawn);
     this.scene.add(this.bossGroup);
+
+    // 5. Interactive Rooftop Sky Dojo Wooden Dummy (Muk Yan Jong)
+    this.buildDojoTrainingDummy();
+  }
+
+  private buildDojoTrainingDummy(): void {
+    const g = new THREE.Group();
+    g.position.copy(this.dojoDummyPos);
+
+    const darkIron = new THREE.MeshStandardMaterial({ color: '#1b202d', roughness: 0.45, metalness: 0.72 });
+    const teakWood = new THREE.MeshStandardMaterial({ color: '#9c6838', roughness: 0.62, metalness: 0.08 });
+    const wrapBand = new THREE.MeshStandardMaterial({
+      color: '#e6c57a',
+      emissive: '#75480d',
+      emissiveIntensity: 0.28,
+      roughness: 0.45,
+      metalness: 0.45,
+    });
+    const crimsonRope = new THREE.MeshStandardMaterial({ color: '#c43648', roughness: 0.72 });
+
+    // Heavy octagonal iron base frame resting on tatami
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.14, 8), darkIron);
+    ped.position.y = 0.07;
+    ped.castShadow = true;
+    ped.receiveShadow = true;
+    g.add(ped);
+
+    // Spring-mounted rocking pivot
+    const pivot = new THREE.Group();
+    pivot.position.y = 0.14;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.175, 1.56, 12), teakWood);
+    trunk.position.y = 0.78;
+    trunk.castShadow = true;
+    const headCap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), teakWood);
+    headCap.position.y = 1.56;
+    const headband = new THREE.Mesh(new THREE.TorusGeometry(0.162, 0.025, 6, 16), crimsonRope);
+    headband.rotation.x = Math.PI / 2;
+    headband.position.y = 1.46;
+    const chestBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.168, 0.24, 12), wrapBand);
+    chestBand.position.y = 1.06;
+    const waistBand = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.16, 12), crimsonRope);
+    waistBand.position.y = 0.66;
+    pivot.add(trunk, headCap, headband, chestBand, waistBand);
+
+    // Classic 3 staggered Wing-Chun Muk Yan Jong wooden arms pointing toward player (-Z)
+    const armGeo = new THREE.CylinderGeometry(0.032, 0.044, 0.46, 8);
+    for (const [ax, ay, az, ry] of [
+      [-0.08, 1.24, -0.22, 0.16],
+      [0.08, 1.24, -0.22, -0.16],
+      [0.0, 0.96, -0.24, 0.0],
+    ] as Array<[number, number, number, number]>) {
+      const arm = new THREE.Mesh(armGeo, teakWood);
+      arm.position.set(ax, ay, az);
+      arm.rotation.set(Math.PI / 2, ry, 0);
+      arm.castShadow = true;
+      pivot.add(arm);
+    }
+    // Lower angled wooden sweep leg
+    const lowLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.56, 8), teakWood);
+    lowLeg.position.set(0, 0.42, -0.24);
+    lowLeg.rotation.x = 0.95;
+    lowLeg.castShadow = true;
+    pivot.add(lowLeg);
+
+    // Golden Sparring Telegraph Ring (pulses periodically so player can practice Perfect Dodge -> Counter-Kick!)
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#ffd052',
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.38, 32), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    ring.visible = false;
+
+    g.add(pivot, ring);
+    this.dojoDummyGroup = g;
+    this.dojoDummyPivot = pivot;
+    this.dojoTelegraphRing = ring;
+    this.scene.add(g);
   }
 
   private buildPsychicRemoteMesh(): THREE.Group {
@@ -1293,7 +1404,72 @@ export class CombatAndMonstersController {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - realDt);
       return 0.14;
     }
+    if (this.perfectDodgeSlowTimer > 0) {
+      this.perfectDodgeSlowTimer = Math.max(0, this.perfectDodgeSlowTimer - realDt);
+      const frac = this.perfectDodgeSlowTimer / 0.68;
+      // Smooth Witch-Time curve: crisp 0.26x slow-mo easing back up to 1.0x
+      return THREE.MathUtils.lerp(1.0, 0.26, Math.min(1, frac * 1.35));
+    }
     return 1.0;
+  }
+
+  public tryTriggerPerfectDodge(playerPos: THREE.Vector3): PerfectDodgeResult {
+    if (this.perfectDodgeCooldown > 0) return { triggered: false, sourceLabel: '' };
+    let sourceLabel = '';
+
+    // 1. Rooftop Dojo Sparring Dummy telegraph pulse
+    if (
+      this.dojoTelegraphTimer > 0 &&
+      Math.abs(playerPos.y - this.dojoDummyPos.y) < 2.2 &&
+      Math.hypot(playerPos.x - this.dojoDummyPos.x, playerPos.z - this.dojoDummyPos.z) <= 5.8
+    ) {
+      sourceLabel = 'Dojo Sparring Strike';
+      this.dojoTelegraphTimer = 0;
+    }
+
+    // 2. Wild monster telegraph / windup within 7.5m
+    if (!sourceLabel) {
+      for (const m of this.monsters) {
+        if (!m.alive) continue;
+        if ((m.telegraphTimer > 0 || m.windupTimer > 0) && m.pos.distanceTo(playerPos) <= 7.5) {
+          sourceLabel = m.name;
+          break;
+        }
+      }
+    }
+
+    // 3. Incoming enemy projectile within 4.4m
+    if (!sourceLabel) {
+      for (const pr of this.projectiles) {
+        if (pr.fromEnemy && pr.pos.distanceTo(playerPos) <= 4.4) {
+          sourceLabel = 'Enemy Volley';
+          break;
+        }
+      }
+    }
+
+    // 4. Obsidian Titan or Kaiju close-range clash window
+    if (!sourceLabel && this.bossAlive && this.bossSpawn.distanceTo(playerPos) <= 10.5) {
+      sourceLabel = 'Obsidian Titan';
+    } else if (!sourceLabel) {
+      const extPos = this.externalBossHook?.getPos();
+      if (extPos && extPos.distanceTo(playerPos) <= 12.5) {
+        sourceLabel = 'Harbor Kaiju';
+      }
+    }
+
+    if (!sourceLabel) return { triggered: false, sourceLabel: '' };
+
+    this.perfectDodgeCooldown = 1.65;
+    this.perfectDodgeSlowTimer = 0.68;
+    this.dodgeInvulnTimer = 0.88;
+    this.counterKickWindow = 2.4;
+    this.emitCombatHit(25);
+    this.addStyle(350, 'PERFECT DODGE!');
+    this.onShake(0.18);
+    this.spawnImpactShockwave(playerPos, '#6cf7ff', 4.8);
+    this.spawnHitCrossVfx(new THREE.Vector3(playerPos.x, playerPos.y + 1.1, playerPos.z), true, '#7ef8ff');
+    return { triggered: true, sourceLabel };
   }
 
   public getMonsterRaycastTargets(): THREE.Object3D[] {
@@ -1302,12 +1478,16 @@ export class CombatAndMonstersController {
       if (m.alive) out.push(m.mesh);
     }
     if (this.bossAlive) out.push(this.bossGroup);
+    if (this.dojoDummyGroup) out.push(this.dojoDummyGroup);
     return out;
   }
 
   public findMonsterWorldPosFromHit(obj: THREE.Object3D): THREE.Vector3 | null {
     let cur: THREE.Object3D | null = obj;
     while (cur) {
+      if (this.dojoDummyGroup && cur === this.dojoDummyGroup) {
+        return new THREE.Vector3(this.dojoDummyPos.x, this.dojoDummyPos.y + 1.0, this.dojoDummyPos.z);
+      }
       if (this.bossAlive && cur === this.bossGroup) {
         return new THREE.Vector3(this.bossSpawn.x, this.bossSpawn.y + 1.5, this.bossSpawn.z);
       }
@@ -1567,7 +1747,14 @@ export class CombatAndMonstersController {
 
     this.queuedMartial = false;
     this.queuedMartialTargetPos = null;
-    const nextStage = (this.martialComboResetTtl > 0 ? (this.martialStage % 4) + 1 : 1) as 1 | 2 | 3 | 4;
+    const isCounterKick = this.counterKickWindow > 0;
+    if (isCounterKick) {
+      this.counterKickWindow = 0;
+      this.perfectDodgeSlowTimer = Math.min(this.perfectDodgeSlowTimer, 0.12);
+    }
+    const nextStage = isCounterKick
+      ? (4 as const)
+      : ((this.martialComboResetTtl > 0 ? (this.martialStage % 4) + 1 : 1) as 1 | 2 | 3 | 4);
     this.martialStage = nextStage;
     this.martialCooldown = nextStage === 4 ? 0.26 : nextStage === 3 ? 0.19 : 0.15;
     this.martialComboResetTtl = 1.25;
@@ -1578,12 +1765,22 @@ export class CombatAndMonstersController {
 
     this.spawnChiStrikeArc(playerPos, aimYaw, nextStage);
 
-    const baseDmg = nextStage === 1 ? 11 : nextStage === 2 ? 15 : nextStage === 3 ? 20 : 30;
-    const strike = this.rollSlashStrike(baseDmg, nextStage >= 3);
+    const baseDmg = isCounterKick
+      ? 48
+      : nextStage === 1
+        ? 11
+        : nextStage === 2
+          ? 15
+          : nextStage === 3
+            ? 20
+            : 30;
+    const strike = isCounterKick
+      ? { dmg: Math.round(baseDmg * 1.45), isCrit: true, label: 'FLASH COUNTER-KICK!' }
+      : this.rollSlashStrike(baseDmg, nextStage >= 3);
     const hitSet = new Set<string>();
-    const range = nextStage === 4 ? 4.8 : nextStage === 3 ? 4.2 : 3.6;
-    const minDot = nextStage === 4 ? -1.0 : 0.12;
-    const kb = nextStage === 4 ? 15.5 : nextStage === 3 ? 11.8 : 7.8;
+    const range = isCounterKick ? 5.6 : nextStage === 4 ? 4.8 : nextStage === 3 ? 4.2 : 3.6;
+    const minDot = nextStage === 4 || isCounterKick ? -1.0 : 0.12;
+    const kb = isCounterKick ? 18.0 : nextStage === 4 ? 15.5 : nextStage === 3 ? 11.8 : 7.8;
 
     const cleave = this.damageInCone(
       playerPos,
@@ -1599,11 +1796,12 @@ export class CombatAndMonstersController {
     if (cleave.hits > 0) {
       this.landedSwing(hitSet);
       // Martial Arts generates bonus Spirit Resonance (+60%) to rapidly fuel Pulse / Vortex / Starfall
-      this.emitCombatHit(nextStage === 4 ? 18 : 11);
+      this.emitCombatHit(isCounterKick ? 24 : nextStage === 4 ? 18 : 11);
     }
 
-    const stageLabel =
-      nextStage === 1
+    const stageLabel = isCounterKick
+      ? '⚡ FLASH COUNTER-KICK!'
+      : nextStage === 1
         ? 'Flash Jab I'
         : nextStage === 2
           ? 'Dragon Knee II'
@@ -1612,30 +1810,38 @@ export class CombatAndMonstersController {
             : 'HURRICANE TORNADO KICK IV!';
 
     this.addStyle(
-      cleave.hits > 0 ? 200 + cleave.kills * 180 + (nextStage === 4 ? 140 : 0) : 65,
-      strike.isCrit && cleave.hits > 0 ? `${stageLabel} · CRIT!` : stageLabel
+      cleave.hits > 0
+        ? (isCounterKick ? 460 : 200) + cleave.kills * 180 + (nextStage === 4 ? 140 : 0)
+        : isCounterKick
+          ? 180
+          : 65,
+      strike.isCrit && cleave.hits > 0 && !isCounterKick ? `${stageLabel} · CRIT!` : stageLabel
     );
 
     if (cleave.hits > 0) {
-      const hs = cleave.kills > 0 || nextStage === 4 ? 0.052 : nextStage === 3 || strike.isCrit ? 0.038 : 0.028;
+      const hs = isCounterKick || cleave.kills > 0 || nextStage === 4 ? 0.056 : nextStage === 3 || strike.isCrit ? 0.038 : 0.028;
       this.triggerHitstop(hs);
-      this.onShake(nextStage === 4 || cleave.kills > 0 ? 0.30 : nextStage === 3 ? 0.22 : 0.14);
+      this.onShake(isCounterKick || nextStage === 4 || cleave.kills > 0 ? 0.34 : nextStage === 3 ? 0.22 : 0.14);
       const ringPos = playerPos.clone().addScaledVector(dir, nextStage === 4 ? 0.4 : 1.55);
-      if (nextStage >= 3 || strike.isCrit || cleave.kills > 0) {
-        this.spawnImpactShockwave(ringPos, nextStage === 4 ? '#ffcf54' : '#6cf7ff', nextStage === 4 ? 5.2 : 3.4);
+      if (isCounterKick || nextStage >= 3 || strike.isCrit || cleave.kills > 0) {
+        this.spawnImpactShockwave(
+          ringPos,
+          isCounterKick ? '#7ef8ff' : nextStage === 4 ? '#ffcf54' : '#6cf7ff',
+          isCounterKick ? 5.8 : nextStage === 4 ? 5.2 : 3.4
+        );
       }
     } else {
       this.onShake(nextStage === 4 ? 0.10 : 0.05);
-      if (nextStage === 4) {
-        this.spawnImpactShockwave(playerPos, '#ffcf54', 3.8);
+      if (nextStage === 4 || isCounterKick) {
+        this.spawnImpactShockwave(playerPos, isCounterKick ? '#7ef8ff' : '#ffcf54', 3.8);
       }
     }
 
-    let lungeSpeed = nextStage === 4 ? 6.4 : nextStage === 3 ? 5.2 : 4.2;
-    const aheadTarget = this.findTargetAlongDir(playerPos, dir, 9.0);
+    let lungeSpeed = isCounterKick ? 9.5 : nextStage === 4 ? 6.4 : nextStage === 3 ? 5.2 : 4.2;
+    const aheadTarget = this.findTargetAlongDir(playerPos, dir, 9.5);
     if (aheadTarget) {
       const dist = aheadTarget.distanceTo(playerPos);
-      if (dist > 2.0) lungeSpeed = nextStage === 4 ? 11.4 : 9.4;
+      if (dist > 2.0) lungeSpeed = isCounterKick ? 13.5 : nextStage === 4 ? 11.4 : 9.4;
       else lungeSpeed = 1.4;
     }
 
@@ -1647,6 +1853,7 @@ export class CombatAndMonstersController {
       hitCount: cleave.hits,
       killedCount: cleave.kills,
       lungeSpeed,
+      isCounterKick,
       message: `${stageLabel}${cleave.hits > 0 ? ` · ${strike.dmg} dmg` : ''}`,
     };
   }
@@ -2325,6 +2532,7 @@ export class CombatAndMonstersController {
       if (m.alive) consider(m.pos, 0);
     }
     if (this.bossAlive) consider(this.bossSpawn, 1.5);
+    if (Math.abs(playerPos.y - this.dojoDummyPos.y) < 2.2) consider(this.dojoDummyPos, 2.5);
     const extPos = this.externalBossHook?.getPos();
     if (extPos) consider(extPos, 2.0);
 
@@ -2413,7 +2621,37 @@ export class CombatAndMonstersController {
       hits++;
       if (killed) kills++;
     }
+    if (
+      Math.abs(origin.y - this.dojoDummyPos.y) < 2.2 &&
+      Math.hypot(this.dojoDummyPos.x - origin.x, this.dojoDummyPos.z - origin.z) <= range + 0.9
+    ) {
+      hitSet?.add('__dojo_dummy__');
+      this.hitDojoDummy(dmg, dir, label, isCrit);
+      hits++;
+    }
     return { hits, kills };
+  }
+
+  private hitDojoDummy(dmg: number, dir: THREE.Vector3, label?: string, isCrit = false): void {
+    const scaled = Math.max(1, Math.round(dmg * this.damageMultiplier * (this.auraEmpower ? 1.25 : 1.0)));
+    this.dojoComboHits += 1;
+    this.dojoComboDmg += scaled;
+    this.dojoComboResetTtl = 3.2;
+    this.dojoHitFlashTimer = 0.14;
+    this.applyMeshHitTint(this.dojoDummyPivot, true);
+    // Physical spring-back wobble impulse away from Kimuki's strike vector
+    const impulse = isCrit ? 6.8 : 4.6;
+    this.dojoRockVelX += dir.z * impulse;
+    this.dojoRockVelZ -= dir.x * impulse;
+    const hitPt = new THREE.Vector3(this.dojoDummyPos.x, this.dojoDummyPos.y + 1.15, this.dojoDummyPos.z);
+    this.spawnHitCrossVfx(hitPt, isCrit, isCrit ? '#ffd052' : '#7ef8ff');
+    this.emitCombatHit(10);
+    const tag = label ? `${label} · x${this.dojoComboHits}` : `DOJO x${this.dojoComboHits}`;
+    this.onDamageEvent?.(
+      new THREE.Vector3(this.dojoDummyPos.x, this.dojoDummyPos.y + 1.72, this.dojoDummyPos.z),
+      scaled,
+      tag
+    );
   }
 
   private damageRadius(center: THREE.Vector3, radius: number, dmg: number, knockSpeed: number, label?: string): number {
@@ -2440,6 +2678,16 @@ export class CombatAndMonstersController {
       this.externalBossHook!.damage(scaled, label);
       count++;
     }
+    if (
+      Math.abs(center.y - this.dojoDummyPos.y) < 2.2 &&
+      Math.hypot(this.dojoDummyPos.x - center.x, this.dojoDummyPos.z - center.z) <= radius + 0.9
+    ) {
+      const toD = this.dojoDummyPos.clone().sub(center);
+      toD.y = 0;
+      const dDir = toD.lengthSq() > 0.01 ? toD.normalize() : new THREE.Vector3(0, 0, 1);
+      this.hitDojoDummy(dmg, dDir, label, true);
+      count++;
+    }
     return count;
   }
 
@@ -2449,7 +2697,7 @@ export class CombatAndMonstersController {
       if (!mesh.isMesh) return;
       const mat = mesh.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial | undefined;
       if (!mat || !('emissive' in mat)) return;
-      if (!mat.userData.__origEmissiveHex) {
+      if (mat.userData.__origEmissiveHex === undefined) {
         mat.userData.__origEmissiveHex = mat.emissive.getHex();
         mat.userData.__origEmissiveIntensity = mat.emissiveIntensity;
       }
@@ -2595,6 +2843,7 @@ export class CombatAndMonstersController {
   }
 
   private applyIncomingDamage(dmg: number): void {
+    if (this.dodgeInvulnTimer > 0) return;
     this.enterCombatStance(5.0);
     this.playerHp = Math.max(0, this.playerHp - dmg);
     this.onShake(0.2);
@@ -2647,7 +2896,63 @@ export class CombatAndMonstersController {
   ): void {
     this.lastCamYawDeg = camYawDeg;
     this.focusTime=Math.max(0,this.focusTime-dt);
-    if(!this.focusTime || playerPos.y>10)this.streak=0;
+    if(!this.focusTime || (playerPos.y>10 && playerPos.y<17.0))this.streak=0;
+    if (this.dodgeInvulnTimer > 0) this.dodgeInvulnTimer = Math.max(0, this.dodgeInvulnTimer - dt);
+    if (this.counterKickWindow > 0) this.counterKickWindow = Math.max(0, this.counterKickWindow - dt);
+    if (this.perfectDodgeCooldown > 0) this.perfectDodgeCooldown = Math.max(0, this.perfectDodgeCooldown - dt);
+
+    // Update Rooftop Sky Dojo Dummy damped spring oscillation & sparring telegraph pulse
+    if (this.dojoDummyPivot) {
+      const kSpring = 52.0;
+      const damp = 6.4;
+      this.dojoRockVelX += (-kSpring * this.dojoRockX - damp * this.dojoRockVelX) * dt;
+      this.dojoRockVelZ += (-kSpring * this.dojoRockZ - damp * this.dojoRockVelZ) * dt;
+      this.dojoRockX = THREE.MathUtils.clamp(this.dojoRockX + this.dojoRockVelX * dt, -0.58, 0.58);
+      this.dojoRockZ = THREE.MathUtils.clamp(this.dojoRockZ + this.dojoRockVelZ * dt, -0.58, 0.58);
+      this.dojoDummyPivot.rotation.set(this.dojoRockX, 0, this.dojoRockZ);
+
+      if (this.dojoHitFlashTimer > 0) {
+        this.dojoHitFlashTimer = Math.max(0, this.dojoHitFlashTimer - dt);
+        if (this.dojoHitFlashTimer <= 0) this.applyMeshHitTint(this.dojoDummyPivot, false);
+      }
+      if (this.dojoComboResetTtl > 0) {
+        this.dojoComboResetTtl = Math.max(0, this.dojoComboResetTtl - dt);
+        if (this.dojoComboResetTtl <= 0) {
+          this.dojoComboHits = 0;
+          this.dojoComboDmg = 0;
+        }
+      }
+
+      const nearDojo =
+        Math.abs(playerPos.y - this.dojoDummyPos.y) < 2.2 &&
+        Math.hypot(playerPos.x - this.dojoDummyPos.x, playerPos.z - this.dojoDummyPos.z) <= 6.2;
+      if (nearDojo) {
+        if (this.dojoTelegraphTimer > 0) {
+          this.dojoTelegraphTimer = Math.max(0, this.dojoTelegraphTimer - dt);
+        } else {
+          this.dojoTelegraphCycle -= dt;
+          if (this.dojoTelegraphCycle <= 0) {
+            this.dojoTelegraphTimer = 1.25;
+            this.dojoTelegraphCycle = 4.6;
+          }
+        }
+      } else {
+        this.dojoTelegraphTimer = 0;
+        this.dojoTelegraphCycle = 2.0;
+      }
+
+      const ringMat = this.dojoTelegraphRing.material as THREE.MeshBasicMaterial;
+      if (this.dojoTelegraphTimer > 0) {
+        this.dojoTelegraphRing.visible = true;
+        const p = 1 - this.dojoTelegraphTimer / 1.25;
+        const sc = 0.72 + p * 1.15;
+        this.dojoTelegraphRing.scale.set(sc, sc, 1);
+        ringMat.opacity = Math.sin(p * Math.PI) * 0.92;
+      } else {
+        this.dojoTelegraphRing.visible = false;
+        ringMat.opacity = 0;
+      }
+    }
 
     // 1. Style decay, combo window & buffered slash trigger
     if (this.styleDecay > 0) {

@@ -521,6 +521,59 @@ export class CompanionAndAudioController {
     }
   }
 
+  public playPerfectDodgeSfx(): void {
+    this.ensureAudioUnlocked();
+    if (!this.audioCtx || !this.sfxGain) return;
+    if (this.audioCtx.state === 'suspended') {
+      void this.audioCtx.resume().catch(() => undefined);
+    }
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+
+    // 1. Crystalline Witch-Time slow-mo pitch warp shimmer
+    const warp = ctx.createOscillator();
+    warp.type = 'sine';
+    warp.frequency.setValueAtTime(1480, now);
+    warp.frequency.exponentialRampToValueAtTime(420, now + 0.38);
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0.24, now);
+    wg.gain.exponentialRampToValueAtTime(0.003, now + 0.42);
+    warp.connect(wg);
+    wg.connect(this.sfxGain);
+    warp.start(now);
+    warp.stop(now + 0.43);
+
+    // 2. Deep sub-bass time-dilation drop
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.34);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.42, now);
+    sg.gain.exponentialRampToValueAtTime(0.004, now + 0.36);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 0.37);
+
+    // 3. Electric cyan counter-ready harmonic ping
+    for (const [f, d] of [
+      [880, 0.02],
+      [1318.5, 0.075],
+    ] as Array<[number, number]>) {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + d);
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.14, now + d);
+      cg.gain.exponentialRampToValueAtTime(0.002, now + d + 0.26);
+      osc.connect(cg);
+      cg.connect(this.sfxGain);
+      osc.start(now + d);
+      osc.stop(now + d + 0.28);
+    }
+  }
+
   public playMartialStrikeSfx(stage: 1 | 2 | 3 | 4 = 1, didHit = false, didKill = false): void {
     this.ensureAudioUnlocked();
     if (!this.audioCtx || !this.sfxGain) return;

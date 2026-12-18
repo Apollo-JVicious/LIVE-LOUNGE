@@ -45,6 +45,7 @@ export interface HudCallbacks {
   placeBuild: () => void;
   jump: () => void;
   slash: () => void;
+  martial: () => void;
   toggleSword: () => void;
   toggleSpider: () => void;
   blast: () => void;
@@ -721,6 +722,7 @@ export class HudController {
       ['Space (x2)', 'Jump / Double-Jump / Leap Off Sky-Rail [B]'],
       ['K · Alt / R', 'Spider Crawl · Web-Zip'],
       ['Left-Click / [J] (Rebindable) · O', 'Pure Attack (Zero Move/Turn) · Sheathe/Draw Blade'],
+      ['[Q] Martial Arts 4-Hit Chi', 'Flash Jab → Dragon Knee → Mawashi Roundhouse → 360° Tornado Kick (+60% Spirit & Poise Break)'],
       ['Weapon Arts & Leveling', 'Lv.1 Psychic Remote; Lv.2 Astral Katana (1⚔); Lv.3 Wave Mastery; Lv.4 Overdrive; Lv.5 Dual-Wield (2⚔); Lv.8 Tri-Blade (3⚔)'],
       ['Abilities & Cooldowns', '[F] Pulse (15 Spirit) · [Z] Gravity Vortex (25 Spirit) · [X] Starfall (35 Spirit)'],
       ['Emerald Safe Zone & Chill', 'Green plaza ring blocks attacks & heals +HP/Spirit · ☕ Chill pauses Kaiju'],
@@ -1002,6 +1004,7 @@ export class HudController {
     this.touchHairBtn = makeTouchBtn('Hair β', () => this.cb.cycleBetaHair(), 'touch-util-btn');
     this.touchAuraBtn = makeTouchBtn('✦ Aura', () => this.cb.cycleAuraMode(), 'touch-util-btn');
     this.touchExtraRow.append(
+      makeTouchBtn('🥋 Kick', () => this.cb.martial(), 'touch-util-btn', 180),
       this.touchSpiderBtn,
       this.touchBoardBtn,
       makeTouchBtn('Star', () => this.cb.starfall(), 'touch-util-btn'),
@@ -1327,6 +1330,7 @@ export class HudController {
       : [
           ['[Space] Jump', () => this.cb.jump()],
           [`[${st.slashKeyLabel}/Click] ${isRemoteLv ? 'Signal' : 'Slash'}`, () => this.cb.slash(), st.swordEquipped ? 'teal-active' : undefined],
+          ['[Q] Martial', () => this.cb.martial()],
           [isRemoteLv ? '[O] Remote' : '[O] Blade', () => this.cb.toggleSword(), st.swordEquipped ? 'teal-active' : undefined],
           ['[Alt] Zip/Dash', () => this.cb.webZip()],
           ['[K] Spider', () => this.cb.toggleSpider(), st.spiderMode ? 'danger-active' : undefined],

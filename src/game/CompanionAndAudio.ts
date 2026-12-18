@@ -521,6 +521,82 @@ export class CompanionAndAudioController {
     }
   }
 
+  public playMartialStrikeSfx(stage: 1 | 2 | 3 | 4 = 1, didHit = false, didKill = false): void {
+    this.ensureAudioUnlocked();
+    if (!this.audioCtx || !this.sfxGain) return;
+    if (this.audioCtx.state === 'suspended') {
+      void this.audioCtx.resume().catch(() => undefined);
+    }
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+    const heavy = stage >= 3;
+
+    const dur = stage === 4 ? 0.30 : stage === 3 ? 0.22 : 0.14;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const p = i / data.length;
+      const env = Math.sin(Math.min(1, p * 4.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.8);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const whip = ctx.createBufferSource();
+    whip.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = heavy ? 1.8 : 2.6;
+    bp.frequency.setValueAtTime(heavy ? 1150 : 1650, now);
+    bp.frequency.exponentialRampToValueAtTime(heavy ? 240 : 420, now + dur);
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(heavy ? 0.42 : 0.30, now);
+    wg.gain.exponentialRampToValueAtTime(0.005, now + dur);
+    whip.connect(bp);
+    bp.connect(wg);
+    wg.connect(this.sfxGain);
+    whip.start(now);
+
+    const snap = ctx.createOscillator();
+    snap.type = 'triangle';
+    snap.frequency.setValueAtTime(stage === 4 ? 260 : stage === 3 ? 310 : 380, now);
+    snap.frequency.exponentialRampToValueAtTime(58, now + (heavy ? 0.14 : 0.085));
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(didHit ? (heavy ? 0.48 : 0.34) : 0.16, now);
+    sg.gain.exponentialRampToValueAtTime(0.004, now + (heavy ? 0.16 : 0.095));
+    snap.connect(sg);
+    sg.connect(this.sfxGain);
+    snap.start(now);
+    snap.stop(now + (heavy ? 0.17 : 0.10));
+
+    if (didHit || stage === 4) {
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(stage === 4 ? 145 : 120, now);
+      sub.frequency.exponentialRampToValueAtTime(34, now + 0.18);
+      const subG = ctx.createGain();
+      subG.gain.setValueAtTime(didHit ? 0.44 : 0.22, now);
+      subG.gain.exponentialRampToValueAtTime(0.004, now + 0.20);
+      sub.connect(subG);
+      subG.connect(this.sfxGain);
+      sub.start(now);
+      sub.stop(now + 0.21);
+    }
+
+    if (didKill || stage === 4) {
+      const notes = didKill ? [523.25, 659.25, 1046.5] : [440, 659.25];
+      notes.forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + i * 0.032);
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.11, now + i * 0.032);
+        cg.gain.exponentialRampToValueAtTime(0.002, now + i * 0.032 + 0.24);
+        osc.connect(cg);
+        cg.connect(this.sfxGain!);
+        osc.start(now + i * 0.032);
+        osc.stop(now + i * 0.032 + 0.25);
+      });
+    }
+  }
+
   public playTransformSfx(toNeko: boolean): void {
     this.ensureAudioUnlocked();
     if (!this.audioCtx || !this.sfxGain) return;

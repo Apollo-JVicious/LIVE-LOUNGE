@@ -17,6 +17,17 @@ export interface SlashExecutionResult {
   message: string;
 }
 
+export interface MartialExecutionResult {
+  didStrike: boolean;
+  queued: boolean;
+  stage: 1 | 2 | 3 | 4;
+  aimYawRad: number;
+  hitCount: number;
+  killedCount: number;
+  lungeSpeed: number;
+  message: string;
+}
+
 interface MonsterActor {
   id: string;
   name: string;
@@ -99,6 +110,7 @@ export class CombatAndMonstersController {
 
   public onDamageEvent?: (worldPos: THREE.Vector3, amount: number, label?: string) => void;
   public onBufferedSlash?: (res: SlashExecutionResult) => void;
+  public onBufferedMartial?: (res: MartialExecutionResult) => void;
   public onMonsterSlain?: (archetype: MonsterArchetype | 'boss', name: string, pos: THREE.Vector3) => void;
   public onHordeCleared?: (groupKey: string, label: string) => void;
   public onCombatHit?: (resonanceGain: number) => void;
@@ -155,6 +167,11 @@ export class CombatAndMonstersController {
   private comboResetTtl = 0;
   private queuedSlash = false;
   private queuedTargetPos: THREE.Vector3 | null = null;
+  private martialStage: 1 | 2 | 3 | 4 = 1;
+  private martialCooldown = 0;
+  private martialComboResetTtl = 0;
+  private queuedMartial = false;
+  private queuedMartialTargetPos: THREE.Vector3 | null = null;
   private slashSwingT = 1;
   private slashSwingDuration = 0.24;
   private slashAimYaw = 0;
@@ -1526,6 +1543,172 @@ export class CombatAndMonstersController {
     };
   }
 
+  public requestMartialStrike(
+    playerPos: THREE.Vector3,
+    playerYawDeg: number,
+    camYawDeg: number,
+    explicitTarget?: THREE.Vector3 | null
+  ): MartialExecutionResult {
+    this.lastCamYawDeg = camYawDeg;
+    if (this.martialCooldown > 0.005) {
+      this.queuedMartial = true;
+      this.queuedMartialTargetPos = explicitTarget ? explicitTarget.clone() : null;
+      return {
+        didStrike: false,
+        queued: true,
+        stage: this.martialStage,
+        aimYawRad: THREE.MathUtils.degToRad(playerYawDeg),
+        hitCount: 0,
+        killedCount: 0,
+        lungeSpeed: 0,
+        message: '',
+      };
+    }
+
+    this.queuedMartial = false;
+    this.queuedMartialTargetPos = null;
+    const nextStage = (this.martialComboResetTtl > 0 ? (this.martialStage % 4) + 1 : 1) as 1 | 2 | 3 | 4;
+    this.martialStage = nextStage;
+    this.martialCooldown = nextStage === 4 ? 0.26 : nextStage === 3 ? 0.19 : 0.15;
+    this.martialComboResetTtl = 1.25;
+    this.lastAttackTtl = 0.5;
+
+    const aimYaw = this.resolveSmartAimYaw(playerPos, camYawDeg, explicitTarget);
+    const dir = new THREE.Vector3(Math.sin(aimYaw), 0, Math.cos(aimYaw)).normalize();
+
+    this.spawnChiStrikeArc(playerPos, aimYaw, nextStage);
+
+    const baseDmg = nextStage === 1 ? 11 : nextStage === 2 ? 15 : nextStage === 3 ? 20 : 30;
+    const strike = this.rollSlashStrike(baseDmg, nextStage >= 3);
+    const hitSet = new Set<string>();
+    const range = nextStage === 4 ? 4.8 : nextStage === 3 ? 4.2 : 3.6;
+    const minDot = nextStage === 4 ? -1.0 : 0.12;
+    const kb = nextStage === 4 ? 15.5 : nextStage === 3 ? 11.8 : 7.8;
+
+    const cleave = this.damageInCone(
+      playerPos,
+      dir,
+      range,
+      strike.dmg,
+      minDot,
+      hitSet,
+      strike.isCrit,
+      strike.label ?? (nextStage === 4 ? 'TORNADO!' : nextStage === 3 ? 'WHIP KICK!' : undefined),
+      kb
+    );
+    if (cleave.hits > 0) {
+      this.landedSwing(hitSet);
+      // Martial Arts generates bonus Spirit Resonance (+60%) to rapidly fuel Pulse / Vortex / Starfall
+      this.emitCombatHit(nextStage === 4 ? 18 : 11);
+    }
+
+    const stageLabel =
+      nextStage === 1
+        ? 'Flash Jab I'
+        : nextStage === 2
+          ? 'Dragon Knee II'
+          : nextStage === 3
+            ? 'Mawashi Whip Kick III!'
+            : 'HURRICANE TORNADO KICK IV!';
+
+    this.addStyle(
+      cleave.hits > 0 ? 200 + cleave.kills * 180 + (nextStage === 4 ? 140 : 0) : 65,
+      strike.isCrit && cleave.hits > 0 ? `${stageLabel} · CRIT!` : stageLabel
+    );
+
+    if (cleave.hits > 0) {
+      const hs = cleave.kills > 0 || nextStage === 4 ? 0.052 : nextStage === 3 || strike.isCrit ? 0.038 : 0.028;
+      this.triggerHitstop(hs);
+      this.onShake(nextStage === 4 || cleave.kills > 0 ? 0.30 : nextStage === 3 ? 0.22 : 0.14);
+      const ringPos = playerPos.clone().addScaledVector(dir, nextStage === 4 ? 0.4 : 1.55);
+      if (nextStage >= 3 || strike.isCrit || cleave.kills > 0) {
+        this.spawnImpactShockwave(ringPos, nextStage === 4 ? '#ffcf54' : '#6cf7ff', nextStage === 4 ? 5.2 : 3.4);
+      }
+    } else {
+      this.onShake(nextStage === 4 ? 0.10 : 0.05);
+      if (nextStage === 4) {
+        this.spawnImpactShockwave(playerPos, '#ffcf54', 3.8);
+      }
+    }
+
+    let lungeSpeed = nextStage === 4 ? 6.4 : nextStage === 3 ? 5.2 : 4.2;
+    const aheadTarget = this.findTargetAlongDir(playerPos, dir, 9.0);
+    if (aheadTarget) {
+      const dist = aheadTarget.distanceTo(playerPos);
+      if (dist > 2.0) lungeSpeed = nextStage === 4 ? 11.4 : 9.4;
+      else lungeSpeed = 1.4;
+    }
+
+    return {
+      didStrike: true,
+      queued: false,
+      stage: nextStage,
+      aimYawRad: aimYaw,
+      hitCount: cleave.hits,
+      killedCount: cleave.kills,
+      lungeSpeed,
+      message: `${stageLabel}${cleave.hits > 0 ? ` · ${strike.dmg} dmg` : ''}`,
+    };
+  }
+
+  private spawnChiStrikeArc(origin: THREE.Vector3, aimYaw: number, stage: 1 | 2 | 3 | 4): void {
+    const grp = new THREE.Group();
+    const yH = stage === 2 ? 1.28 : stage === 3 ? 1.32 : stage === 4 ? 1.15 : 1.16;
+    grp.position.set(origin.x, origin.y + yH, origin.z);
+    grp.rotation.y = aimYaw;
+
+    const radius = stage === 4 ? 2.45 : stage === 3 ? 2.05 : 1.55;
+    const span = stage === 4 ? Math.PI * 1.85 : stage === 3 ? Math.PI * 1.15 : Math.PI * 0.72;
+    const arcGeo = new THREE.RingGeometry(radius * 0.56, radius, 26, 1, -span * 0.5, span);
+    const primCol = stage === 4 ? '#ffd052' : stage === 3 ? '#ff9d42' : '#64f5ff';
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: primCol,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const arcMesh = new THREE.Mesh(arcGeo, arcMat);
+    arcMesh.rotation.x = stage === 2 ? -Math.PI * 0.18 : -Math.PI * 0.5;
+    if (stage === 1) arcMesh.rotation.z = 0.28;
+    else if (stage === 2) arcMesh.rotation.y = 0.55;
+    else if (stage === 3) arcMesh.rotation.z = -0.18;
+
+    const coreGeo = new THREE.TorusGeometry(radius * 0.82, stage === 4 ? 0.055 : 0.036, 6, 28, span);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.rotation.copy(arcMesh.rotation);
+    grp.add(arcMesh, coreMesh);
+    this.scene.add(grp);
+
+    const dur = stage === 4 ? 0.34 : 0.22;
+    this.effects.push({
+      mesh: grp,
+      ttl: dur,
+      maxTtl: dur,
+      update: (p, dt) => {
+        const s = 0.72 + p * 0.52;
+        grp.scale.setScalar(s);
+        grp.rotation.y += dt * (stage === 4 ? 14.0 : stage === 3 ? 7.5 : 4.2);
+        arcMat.opacity = (1 - p) * 0.88;
+        coreMat.opacity = (1 - p) * 0.9;
+        if (p >= 0.999) {
+          arcGeo.dispose();
+          arcMat.dispose();
+          coreGeo.dispose();
+          coreMat.dispose();
+        }
+      },
+    });
+  }
+
   private buildSleekWindWave(stage: 1 | 2 | 3): THREE.Group {
     const g = new THREE.Group();
     const outerCol = stage === 3 ? '#ffd978' : stage === 2 ? '#b68dff' : '#4ff2ff';
@@ -2495,6 +2678,16 @@ export class CombatAndMonstersController {
       this.queuedTargetPos = null;
       const buffered = this.executeSlash(playerPos, playerYawDeg, camYawDeg, target);
       this.onBufferedSlash?.(buffered);
+    }
+
+    if (this.martialCooldown > 0) this.martialCooldown = Math.max(0, this.martialCooldown - dt);
+    if (this.martialComboResetTtl > 0) this.martialComboResetTtl = Math.max(0, this.martialComboResetTtl - dt);
+    if (this.queuedMartial && this.martialCooldown <= 0.005) {
+      const target = this.queuedMartialTargetPos;
+      this.queuedMartial = false;
+      this.queuedMartialTargetPos = null;
+      const res = this.requestMartialStrike(playerPos, playerYawDeg, camYawDeg, target);
+      if (res.didStrike) this.onBufferedMartial?.(res);
     }
 
     // 2. Auto-combat sheathing + Orbiting Katanas + Gravity Orbs + Passive Damage

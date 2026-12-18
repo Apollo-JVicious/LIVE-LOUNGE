@@ -6,6 +6,7 @@ export interface InputActions {
   toggleSpider: () => void;
   toggleSword: () => void;
   swordSlash: () => void;
+  martialStrike: () => void;
   webZipOrDash: () => void;
   pulseBlast: () => void;
   telekinesis: () => void;
@@ -496,6 +497,9 @@ export class InputController {
         break;
       case 'KeyO':
         this.actions.toggleSword();
+        break;
+      case 'KeyQ':
+        this.actions.martialStrike();
         break;
       case 'KeyL':
         this.actions.toggleAnimeLook();

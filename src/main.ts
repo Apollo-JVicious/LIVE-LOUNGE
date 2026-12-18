@@ -19,7 +19,11 @@ import { WeatherSystem, type WeatherFrameState } from './world/WeatherSystem.ts'
 import { BETA_HAIR_MODE_META, KimukiAvatar } from './game/KimukiAvatar.ts';
 import { InputController, formatKeyCodeLabel } from './game/InputController.ts';
 import { PlayerController } from './game/PlayerController.ts';
-import { CombatAndMonstersController, SlashExecutionResult } from './game/CombatAndMonsters.ts';
+import {
+  CombatAndMonstersController,
+  MartialExecutionResult,
+  SlashExecutionResult,
+} from './game/CombatAndMonsters.ts';
 import { SailingAndBuilderController } from './game/SailingAndBuilder.ts';
 import { CompanionAndAudioController } from './game/CompanionAndAudio.ts';
 import { LORE_ENTRIES, StoryCampaign, getWeaponArtForLevel } from './game/StoryCampaign.ts';
@@ -127,6 +131,7 @@ export class KimukiThreeApp {
       (amt) => this.input.addShake(amt)
     );
     this.combat.onBufferedSlash = (res) => this.applySlashFeedback(res);
+    this.combat.onBufferedMartial = (res) => this.applyMartialFeedback(res);
     this.story = new StoryCampaign(this.scene, {
       onReward: (sp, msg) => {
         this.sparks += sp;
@@ -342,6 +347,7 @@ export class KimukiThreeApp {
       },
       jump: () => this.performJump(),
       slash: () => this.doSwordSlash(),
+      martial: () => this.doMartialStrike(),
       toggleSword: () => this.toggleSword(),
       toggleSpider: () => this.toggleSpider(),
       blast: () => this.triggerPulseBlast(),
@@ -419,6 +425,7 @@ export class KimukiThreeApp {
         toggleSpider: () => this.toggleSpider(),
         toggleSword: () => this.toggleSword(),
         swordSlash: () => this.doSwordSlash(),
+        martialStrike: () => this.doMartialStrike(),
         webZipOrDash: () => {
           this.avatar.triggerDashAnim();
           this.companion.playDashSfx();
@@ -703,7 +710,7 @@ export class KimukiThreeApp {
       mkOutfitBtn('Outfit: Default', () => void switchAndAuditOutfit('default')),
       mkOutfitBtn('Outfit: Knit', () => void switchAndAuditOutfit('knit')),
       mkOutfitBtn('Outfit: Studio', () => void switchAndAuditOutfit('studio')),
-      mkOutfitBtn('Audit All 3 Outfits (84 Shots)', () => void auditAllOutfits(), true)
+      mkOutfitBtn('Audit All 3 Outfits (99 Shots)', () => void auditAllOutfits(), true)
     );
 
     const initialReport = this.runAnatomicalQa();
@@ -954,6 +961,42 @@ export class KimukiThreeApp {
       explicitTarget
     );
     if (res.didSlash) this.applySlashFeedback(res);
+  }
+
+  public doMartialStrike(explicitTarget?: THREE.Vector3 | null): void {
+    if (this.sailingBuilder.isSailing) return;
+    const res = this.combat.requestMartialStrike(
+      this.player.pos,
+      this.player.yawDeg,
+      this.input.yaw,
+      explicitTarget
+    );
+    if (res.didStrike) this.applyMartialFeedback(res);
+  }
+
+  private applyMartialFeedback(res: MartialExecutionResult): void {
+    this.input.notifyCombatAction();
+    this.player.combatFaceTimer = 0.38;
+    this.player.yawDeg = (THREE.MathUtils.radToDeg(res.aimYawRad) + 360) % 360;
+
+    const fx = Math.sin(res.aimYawRad);
+    const fz = Math.cos(res.aimYawRad);
+    const moveMag = this.input.moveInput.length();
+    const moveDot =
+      moveMag > 0.05 ? (this.input.moveInput.x * fx + this.input.moveInput.y * fz) / moveMag : 1;
+    if (moveDot >= 0.2) {
+      this.player.applyCombatImpulse(fx, fz, res.lungeSpeed, !this.player.grounded);
+    }
+
+    this.avatar.triggerMartialAnim(res.stage);
+    this.companion.playMartialStrikeSfx(res.stage, res.hitCount > 0, res.killedCount > 0);
+    if (res.hitCount > 0) {
+      this.lighting.triggerImpactFlash(
+        res.killedCount > 0 || res.stage === 4 ? 0.86 : 0.48,
+        res.stage >= 3 ? '#ffd052' : '#7ef7ff'
+      );
+    }
+    if (res.message) this.showToast(res.message, 2.0);
   }
 
   private applySlashFeedback(res: SlashExecutionResult): void {

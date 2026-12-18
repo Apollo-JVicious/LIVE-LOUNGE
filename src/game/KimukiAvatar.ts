@@ -30,6 +30,10 @@ type ActionMoveType =
   | 'slash1'
   | 'slash2'
   | 'slash3'
+  | 'martial1'
+  | 'martial2'
+  | 'martial3'
+  | 'martial4'
   | 'pulse'
   | 'vortex'
   | 'starfall'
@@ -471,6 +475,13 @@ export class KimukiAvatar {
     else this.startAction('slash3', 0.48);
   }
 
+  public triggerMartialAnim(stage: 1 | 2 | 3 | 4 = 1): void {
+    if (stage === 1) this.startAction('martial1', 0.26);
+    else if (stage === 2) this.startAction('martial2', 0.30);
+    else if (stage === 3) this.startAction('martial3', 0.36);
+    else this.startAction('martial4', 0.50);
+  }
+
   public triggerPulseAnim(): void {
     this.startAction('pulse', 0.44);
   }
@@ -631,6 +642,22 @@ export class KimukiAvatar {
         targetY += actEnv * 0.24;
         targetPitch += actEnv * 0.10;
         instantPivotRot = true;
+      } else if (this.actionType === 'martial4') {
+        // Flying 360° Hurricane Tornado Kick finisher
+        targetYawPivot = actSmooth * Math.PI * 2;
+        targetY += actEnv * 0.42;
+        targetPitch += actEnv * 0.08;
+        instantPivotRot = true;
+      } else if (this.actionType === 'martial3') {
+        // Counter-lean balance tilt during high Mawashi Geri roundhouse kick
+        targetRoll += actEnv * 0.16;
+        targetY += actEnv * 0.06;
+      } else if (this.actionType === 'martial2') {
+        // Explosive Rising Dragon Knee hop
+        targetY += actEnv * 0.16;
+      } else if (this.actionType === 'martial1') {
+        // Grounded boxer step-in drop
+        targetY -= actEnv * 0.05;
       } else if (this.actionType === 'flip') {
         // Acrobatic 360° tucked forward somersault on double-jump / rail leap
         const flipProg = THREE.MathUtils.smoothstep(actP, 0.04, 0.92);
@@ -1052,6 +1079,86 @@ export class KimukiAvatar {
           rLLeg = [-0.36 * actEnv, 0, 0];
           lHandPose = 'swordSeal';
           rHandPose = 'swordSeal';
+        } else if (this.actionType === 'martial1') {
+          // Stage 1: Explosive Flash Jab-Cross (right straight punch + tight left cheek guard)
+          hips = [-0.04, 0.28 - sweep * 0.62, 0];
+          spine = [-0.12 * actEnv, 0.22 - sweep * 0.54, 0];
+          chest = [-0.06 * actEnv, 0.18 - sweep * 0.44, 0];
+          rSh = [0, 0.10 - sweep * 0.24, -0.04];
+          rUArm = [1.34 * actEnv + 0.18, 0.16 - sweep * 0.26, -1.04];
+          rLArm = [0, 0.26 + (1 - actEnv) * 0.52, 0.03];
+          rHand = [0.06, 0.04, -0.08];
+          lUArm = [0.64, -0.14, 1.06];
+          lLArm = [0, -1.06, -0.05];
+          lHand = [0.08, -0.06, 0.10];
+          if (!isMovingGround) {
+            lULeg = [0.36 * actEnv, 0.08, 0.10];
+            rULeg = [-0.26 * actEnv, -0.10, -0.10];
+            lLLeg = [-0.46 * actEnv - 0.12, 0, 0];
+            rLLeg = [-0.30 * actEnv - 0.10, 0, 0];
+          }
+          rHandPose = 'fist';
+          lHandPose = 'fist';
+        } else if (this.actionType === 'martial2') {
+          // Stage 2: Rising Dragon Knee & Diagonal Left Elbow Uppercut
+          hips = [-0.06, -0.24 + sweep * 0.46, -0.06 * actEnv];
+          spine = [-0.14 * actEnv, -0.18 + sweep * 0.36, 0.06 * actEnv];
+          chest = [-0.08 * actEnv, -0.14 + sweep * 0.28, 0.04 * actEnv];
+          lSh = [0, -0.06, 0.06 * actEnv];
+          lUArm = [1.22 * actEnv + 0.18, -0.16, 0.90];
+          lLArm = [0, -1.26, -0.06];
+          lHand = [0.08, -0.06, 0.10];
+          rUArm = [-0.38 * actEnv + 0.12, 0.12, -1.04];
+          rLArm = [0, 0.68, 0.04];
+          rHand = [0.08, 0.06, -0.10];
+          rULeg = [1.28 * actEnv + 0.10, -0.06, -0.08];
+          rLLeg = [-1.52 * actEnv - 0.14, 0, 0];
+          rFoot = [0.38 * actEnv, 0, 0];
+          lULeg = [-0.14 * actEnv, 0.06, 0.08];
+          lLLeg = [-0.24 * actEnv - 0.06, 0, 0];
+          lHandPose = 'fist';
+          rHandPose = 'fist';
+        } else if (this.actionType === 'martial3') {
+          // Stage 3: High Snap Roundhouse Whip Kick (Mawashi Geri) with authentic chamber-to-snap leg
+          const snap = THREE.MathUtils.smoothstep(actP, 0.22, 0.62) * (1 - THREE.MathUtils.smoothstep(actP, 0.68, 0.96));
+          hips = [-0.06, -0.62 * actEnv, 0.26 * actEnv];
+          spine = [-0.05, 0.28 * actEnv, -0.18 * actEnv];
+          chest = [-0.03, 0.22 * actEnv, -0.12 * actEnv];
+          headY = 0.28 * actEnv;
+          lUArm = [0.68 * actEnv + 0.14, -0.14, 0.98];
+          lLArm = [0, -1.04, -0.05];
+          rUArm = [0.54 * actEnv + 0.14, 0.14, -0.98];
+          rLArm = [0, 0.94, 0.05];
+          lHand = [0.08, -0.06, 0.10];
+          rHand = [0.08, 0.06, -0.10];
+          // Planted left pivot leg + whipping right roundhouse leg (chambered bend -> crisp snap)
+          lULeg = [-0.08 * actEnv, 0.18 * actEnv, 0.08];
+          lLLeg = [-0.18 * actEnv - 0.05, 0, 0];
+          rULeg = [1.34 * actEnv + 0.08, -0.22 * actEnv, -0.44 * actEnv];
+          rLLeg = [-(1.18 * actEnv * (1 - snap * 0.80) + 0.14), 0, 0];
+          rFoot = [0.42 * snap, 0, 0];
+          lHandPose = 'fist';
+          rHandPose = 'openSplay';
+        } else if (this.actionType === 'martial4') {
+          // Stage 4: Flying 360° Hurricane Tornado Kick Finisher
+          const kickPeak = Math.sin(Math.min(1, actP * 1.15) * Math.PI);
+          hips = [-0.08, 0.16 * actEnv, 0.16 * actEnv];
+          spine = [-0.14 * actEnv, -0.12 * actEnv, -0.10 * actEnv];
+          chest = [-0.06 * actEnv, -0.08 * actEnv, -0.06 * actEnv];
+          lUArm = [0.76 * actEnv + 0.14, -0.18, 0.84];
+          lLArm = [0, -0.96, -0.05];
+          rUArm = [0.64 * actEnv + 0.14, 0.18, -0.84];
+          rLArm = [0, 0.88, 0.05];
+          lHand = [0.08, -0.06, 0.10];
+          rHand = [0.08, 0.06, -0.10];
+          // Tucked airborne left balance knee + extended high spinning right tornado kick
+          lULeg = [0.92 * actEnv + 0.10, 0.06, 0.10];
+          lLLeg = [-1.26 * actEnv - 0.10, 0, 0];
+          rULeg = [1.38 * kickPeak + 0.10, -0.18 * kickPeak, -0.32 * kickPeak];
+          rLLeg = [-(0.28 * kickPeak + 0.16 * (1 - kickPeak)), 0, 0];
+          rFoot = [0.44 * kickPeak, 0, 0];
+          lHandPose = 'fist';
+          rHandPose = 'fist';
         } else if (this.actionType === 'flip') {
           // Acrobatic tucked forward somersault
           const tuck = Math.sin(actP * Math.PI);

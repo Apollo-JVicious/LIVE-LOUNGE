@@ -521,6 +521,10 @@ export function buildKimukiQaSpecs(
     makeActionShot('act_slash1', () => avatar.triggerSlashAnim(1), 0.30),
     makeActionShot('act_slash2', () => avatar.triggerSlashAnim(2), 0.32),
     makeActionShot('act_slash3_cyclone', () => avatar.triggerSlashAnim(3), 0.48),
+    makeActionShot('act_martial1_jab', () => avatar.triggerMartialAnim(1), 0.26, 'idle', false),
+    makeActionShot('act_martial2_knee', () => avatar.triggerMartialAnim(2), 0.30, 'idle', false),
+    makeActionShot('act_martial3_roundhouse', () => avatar.triggerMartialAnim(3), 0.36, 'idle', false),
+    makeActionShot('act_martial4_tornado', () => avatar.triggerMartialAnim(4), 0.50, 'idle', false),
     makeActionShot('act_pulse', () => avatar.triggerPulseAnim(), 0.44),
     makeActionShot('act_vortex', () => avatar.triggerVortexAnim(), 0.62),
     makeActionShot('act_starfall', () => avatar.triggerStarfallAnim(), 0.72),
@@ -568,6 +572,26 @@ export function buildKimukiQaSpecs(
         avatar.triggerSlashAnim(3);
       }
       avatar.update(stepDt, 1.0 + f * stepDt, f < 28 ? 'run' : 'idle', 'relaxed', f < 28 ? 0.9 : 0, true, 0);
+    },
+  });
+
+  specs.push({
+    id: 'trans_martial_combo_chain',
+    frames: 40,
+    step: (f) => {
+      const stepDt = 1 / 30;
+      if (f === 0) {
+        resetPose();
+        for (let w = 0; w < 6; w++) avatar.update(stepDt, w * stepDt, 'idle', 'relaxed', 0, false, 0);
+        avatar.triggerMartialAnim(1);
+      } else if (f === 8) {
+        avatar.triggerMartialAnim(2);
+      } else if (f === 17) {
+        avatar.triggerMartialAnim(3);
+      } else if (f === 28) {
+        avatar.triggerMartialAnim(4);
+      }
+      avatar.update(stepDt, 1.0 + f * stepDt, 'idle', 'relaxed', 0, false, 0);
     },
   });
 
